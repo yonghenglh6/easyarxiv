@@ -1,104 +1,138 @@
 """
-LaTeX 编译器模块
+EasyArxiv 编译模块
 """
 
-import os
-import subprocess
 import shutil
+import logging
+import subprocess
 from pathlib import Path
 from typing import Optional
 
+from .config import get_config
+from .exceptions import CompilationError
 
-def run_command(cmd, cwd=None, check=True):
-    """运行命令并输出结果"""
-    print(f"执行命令: {' '.join(cmd)}")
-    try:
+
+logger = logging.getLogger('easyarxiv.compiler')
+
+
+class LatexCompiler:
+    """LaTeX编译器"""
+    
+    def __init__(self):
+        self.config = get_config()
+    
+    def compile(self, tex_file: Path, output_name: Optional[str] = None) -> Path:
+        """
+        编译LaTeX文件为PDF
+        
+        Args:
+            tex_file: LaTeX文件路径
+            output_name: 输出PDF文件名
+            
+        Returns:
+            生成的PDF文件路径
+            
+        Raises:
+            CompilationError: 编译失败时抛出
+        """
+        logger.info(f"开始编译PDF: {tex_file.name}")
+        
+        try:
+            # 执行编译
+            pdf_path = self._run_compilation(tex_file)
+            
+            # 重命名PDF（如果需要）
+            if output_name:
+                final_pdf = self._rename_pdf(pdf_path, output_name)
+            else:
+                final_pdf = pdf_path
+            
+            logger.info(f"PDF编译完成: {final_pdf}")
+            return final_pdf
+            
+        except Exception as e:
+            raise CompilationError(f"编译 {tex_file.name} 失败: {e}") from e
+    
+    def _run_compilation(self, tex_file: Path) -> Path:
+        """执行LaTeX编译"""
+        tex_dir = tex_file.parent
+        
+        # 记录编译前的PDF文件
+        pdf_files_before = set(tex_dir.glob("*.pdf"))
+        
+        # 构建编译命令
+        cmd = [
+            self.config.latex_engine,
+            f"-interaction={self.config.latex_interaction}",
+            tex_file.name
+        ]
+        
+        logger.debug(f"执行编译命令: {' '.join(cmd)}")
+        
+        # 执行编译
         result = subprocess.run(
-            cmd, 
-            cwd=cwd, 
-            check=check, 
-            capture_output=True, 
+            cmd,
+            cwd=tex_dir,
+            capture_output=True,
             text=True,
             encoding='utf-8',
-            errors='replace'  # 遇到编码错误时用替换字符代替
+            errors='replace'
         )
-        if result.stdout:
-            print(result.stdout)
-        if result.stderr:
-            print("警告/错误:", result.stderr)
-        return result.returncode == 0
-    except subprocess.CalledProcessError as e:
-        print(f"命令执行失败: {e}")
-        if e.stdout:
-            print("标准输出:", e.stdout)
-        if e.stderr:
-            print("错误输出:", e.stderr)
-        return False
-    except Exception as e:
-        print(f"运行命令时出错: {e}")
-        return False
-
-
-def compile_pdf_document(tex_file_path: Path, output_pdf_name: Optional[str] = None) -> str:
-    """
-    编译 LaTeX 文档为 PDF
-    
-    Args:
-        tex_file_path: LaTeX 文件路径
-        output_pdf_name: 输出PDF文件名
         
-    Returns:
-        生成的PDF文件路径
-    """
-    print("\n" + "="*60)
-    print("步骤 4: 编译PDF")
-    print("="*60)
+        # 检查编译结果
+        self._check_compilation_result(result, tex_dir)
+        
+        # 查找新生成的PDF文件
+        pdf_files_after = set(tex_dir.glob("*.pdf"))
+        new_pdf_files = pdf_files_after - pdf_files_before
+        
+        if new_pdf_files:
+            return list(new_pdf_files)[0]
+        elif pdf_files_after:
+            return list(pdf_files_after)[0]
+        else:
+            raise CompilationError("未找到生成的PDF文件")
     
-    tex_dir = tex_file_path.parent
-    tex_filename = tex_file_path.name
+    def _check_compilation_result(self, result: subprocess.CompletedProcess, tex_dir: Path):
+        """检查编译结果"""
+        if result.stdout:
+            logger.debug(f"LaTeX输出: {result.stdout}")
+        
+        if result.stderr:
+            logger.warning(f"LaTeX警告/错误: {result.stderr}")
+        
+        # 即使返回码非0，也可能生成了PDF，所以不直接抛出异常
+        if result.returncode != 0:
+            logger.warning(f"LaTeX编译返回码: {result.returncode}")
     
-    # 记录编译前的PDF文件
-    pdf_files_before = set(tex_dir.glob("*.pdf"))
-    
-    # 编译LaTeX文件
-    cmd = ["pdflatex", "-interaction=nonstopmode", tex_filename]
-    print(f"开始编译: {tex_filename}")
-    
-    try:
-        success = run_command(cmd, cwd=tex_dir, check=False)
-        print(f"编译命令执行完成，返回码检查: {'成功' if success else '有警告/错误'}")
-    except Exception as e:
-        print(f"编译过程中出现异常: {e}")
-        # 即使有异常，也继续检查是否生成了PDF
-    
-    # 查找新生成的PDF文件
-    pdf_files_after = set(tex_dir.glob("*.pdf"))
-    new_pdf_files = pdf_files_after - pdf_files_before
-    
-    # 检查是否有PDF文件（新生成的或已存在的）
-    if new_pdf_files:
-        generated_pdf = list(new_pdf_files)[0]
-        print(f"✅ 新生成PDF文件: {generated_pdf}")
-    elif pdf_files_after:
-        generated_pdf = list(pdf_files_after)[0]
-        print(f"✅ 使用已存在的PDF文件: {generated_pdf}")
-    else:
-        raise Exception("未找到任何PDF文件，编译失败")
-    
-    # 重命名PDF文件
-    if output_pdf_name:
-        target_pdf = Path(output_pdf_name)
+    def _rename_pdf(self, pdf_path: Path, output_name: str) -> Path:
+        """重命名PDF文件"""
+        target_pdf = Path(output_name)
+        
+        # 如果不是绝对路径，则相对于当前工作目录
         if not target_pdf.is_absolute():
             target_pdf = Path.cwd() / target_pdf
         
         try:
-            shutil.move(str(generated_pdf), str(target_pdf))
-            print(f"PDF已保存为: {target_pdf}")
-            return str(target_pdf)
+            shutil.move(str(pdf_path), str(target_pdf))
+            logger.debug(f"PDF已重命名为: {target_pdf}")
+            return target_pdf
         except Exception as e:
-            print(f"移动PDF文件时出错: {e}")
-            print(f"PDF仍位于: {generated_pdf}")
-            return str(generated_pdf)
-    else:
-        print(f"PDF生成完成: {generated_pdf}")
-        return str(generated_pdf)
+            logger.warning(f"重命名PDF失败: {e}，保持原名: {pdf_path}")
+            return pdf_path
+
+
+# 便捷函数
+def compile_pdf(tex_file: Path, output_name: Optional[str] = None) -> Path:
+    """
+    编译PDF的便捷函数
+    
+    Args:
+        tex_file: LaTeX文件路径
+        output_name: 输出PDF文件名
+        
+    Returns:
+        生成的PDF文件路径
+    """
+    compiler = LatexCompiler()
+    return compiler.compile(tex_file, output_name)

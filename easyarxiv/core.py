@@ -1,208 +1,191 @@
 """
-EasyArxiv 核心模块
-
-提供 ArXiv 论文处理的主要类和功能
+EasyArxiv 核心处理模块
 """
 
-import os
-import sys
 import shutil
+import logging
 from pathlib import Path
 from typing import Dict, Optional, Union
 
-from .downloader import download_paper_source
+from .config import get_config
+from .downloader import download_paper
 from .translator import translate_directory
-from .utils import add_cjk_support, find_main_tex_file, cleanup_temp_files
-from .compiler import compile_pdf_document
+from .compiler import compile_pdf
+from .utils import find_main_tex_file, add_cjk_support, cleanup_temp_files
+from .exceptions import EasyArxivError
 
 
-class ArxivPipeline:
-    """
-    ArXiv 论文完整处理流水线
+logger = logging.getLogger('easyarxiv.core')
+
+
+class EasyArxivProcessor:
+    """EasyArxiv主处理器，协调各个模块完成完整流程"""
     
-    从 ArXiv ID 开始，自动完成下载、翻译、编译的全流程
-    """
-    
-    def __init__(
-        self,
-        download_dir: str = "./downloads",
-        workers: int = 16,
-        force: bool = False,
-        keep_source: bool = False,
-        cleanup: bool = True
-    ):
+    def __init__(self, **config_overrides):
         """
-        初始化 ArXiv 流水线
+        初始化处理器
         
         Args:
-            download_dir: 下载目录
-            workers: 翻译并发数
-            force: 是否强制处理
-            keep_source: 是否保留源码
-            cleanup: 是否清理临时文件
+            **config_overrides: 配置覆盖参数
         """
-        self.download_dir = download_dir
-        self.workers = workers
-        self.force = force
-        self.keep_source = keep_source
-        self.cleanup = cleanup
+        # 更新配置
+        from .config import update_config
+        if config_overrides:
+            update_config(**config_overrides)
         
-    def process(
-        self,
-        arxiv_id: str,
-        output_pdf: Optional[str] = None,
-        output_dir: Optional[str] = None
-    ) -> Dict[str, Union[str, bool]]:
+        self.config = get_config()
+        logger.info("EasyArxiv处理器已初始化")
+    
+    def process_arxiv(self, arxiv_id: str, output_pdf: Optional[str] = None) -> Dict[str, Union[str, bool]]:
         """
-        处理 ArXiv 论文
+        处理ArXiv论文的完整流程
         
         Args:
-            arxiv_id: ArXiv 论文ID
+            arxiv_id: ArXiv论文ID
             output_pdf: 输出PDF文件名
-            output_dir: 翻译输出目录
             
         Returns:
             包含处理结果的字典
         """
-        result = {
-            'arxiv_id': arxiv_id,
-            'success': False,
-            'pdf_path': None,
-            'translated_dir': None,
-            'error': None
-        }
+        logger.info(f"开始处理ArXiv论文: {arxiv_id}")
         
         try:
             # 步骤1: 下载论文源码
-            print(f"🔄 处理 ArXiv 论文: {arxiv_id}")
-            download_info = download_paper_source(arxiv_id, self.download_dir)
-            source_dir = download_info['src_path']
+            source_dir = download_paper(arxiv_id)
             
             # 步骤2: 翻译论文
-            if output_dir is None:
-                output_dir = f"{arxiv_id}_translated"
+            translated_dir = Path(f"{arxiv_id}_translated")
+            translate_directory(source_dir, translated_dir)
             
-            translate_directory(source_dir, output_dir, self.workers)
-            result['translated_dir'] = output_dir
-            
-            # 步骤3: 查找主要tex文件
-            main_tex_file = find_main_tex_file(output_dir)
-            if not main_tex_file:
-                raise Exception(f"在目录 {output_dir} 中未找到主要tex文件")
-            
-            # 步骤4: 添加中文支持
-            add_cjk_support(main_tex_file, force=self.force)
-            
-            # 步骤5: 编译PDF
-            if output_pdf is None:
-                output_pdf = f"{arxiv_id}.pdf"
-            
-            pdf_path = compile_pdf_document(main_tex_file, output_pdf)
-            result['pdf_path'] = pdf_path
+            # 步骤3-5: 编译PDF
+            pdf_path = self._compile_workflow(translated_dir, output_pdf or f"{arxiv_id}.pdf")
             
             # 步骤6: 清理
-            if self.cleanup:
-                cleanup_temp_files(main_tex_file.parent)
+            self._cleanup_workflow(source_dir, translated_dir)
             
-            if not self.keep_source and os.path.exists(source_dir):
-                shutil.rmtree(source_dir)
-                
-            result['success'] = True
-            print(f"✅ 论文 {arxiv_id} 处理完成: {pdf_path}")
+            result = {
+                'success': True,
+                'arxiv_id': arxiv_id,
+                'pdf_path': str(pdf_path),
+                'translated_dir': str(translated_dir)
+            }
+            
+            logger.info(f"ArXiv论文 {arxiv_id} 处理完成")
+            return result
             
         except Exception as e:
-            result['error'] = str(e)
-            print(f"❌ 处理论文 {arxiv_id} 时出错: {e}")
-            
-        return result
-
-
-class LocalPipeline:
-    """
-    本地文件处理流水线
+            logger.error(f"处理ArXiv论文 {arxiv_id} 失败: {e}")
+            return {
+                'success': False,
+                'arxiv_id': arxiv_id,
+                'error': str(e)
+            }
     
-    处理本地已有的 LaTeX 文件
-    """
-    
-    def __init__(
-        self,
-        workers: int = 16,
-        force: bool = False,
-        cleanup: bool = True
-    ):
+    def process_local(self, input_dir: Union[str, Path], output_pdf: Optional[str] = None) -> Dict[str, Union[str, bool]]:
         """
-        初始化本地处理流水线
+        处理本地LaTeX目录的完整流程
         
         Args:
-            workers: 翻译并发数
-            force: 是否强制处理
-            cleanup: 是否清理临时文件
-        """
-        self.workers = workers
-        self.force = force
-        self.cleanup = cleanup
-        
-    def process(
-        self,
-        input_dir: str,
-        output_pdf: Optional[str] = None,
-        output_dir: Optional[str] = None
-    ) -> Dict[str, Union[str, bool]]:
-        """
-        处理本地 LaTeX 目录
-        
-        Args:
-            input_dir: 输入目录
+            input_dir: 输入目录路径
             output_pdf: 输出PDF文件名
-            output_dir: 翻译输出目录
             
         Returns:
             包含处理结果的字典
         """
-        result = {
-            'input_dir': input_dir,
-            'success': False,
-            'pdf_path': None,
-            'translated_dir': None,
-            'error': None
-        }
+        input_path = Path(input_dir)
+        logger.info(f"开始处理本地目录: {input_path}")
+        
+        if not input_path.exists():
+            error_msg = f"输入目录不存在: {input_path}"
+            logger.error(error_msg)
+            return {
+                'success': False,
+                'input_dir': str(input_path),
+                'error': error_msg
+            }
         
         try:
-            # 检查输入目录
-            if not Path(input_dir).exists():
-                raise Exception(f"输入目录不存在: {input_dir}")
-            
             # 步骤1: 翻译论文
-            if output_dir is None:
-                output_dir = f"{input_dir}_translated"
+            translated_dir = Path(f"{input_path.name}_translated")
+            translate_directory(input_path, translated_dir)
             
-            translate_directory(input_dir, output_dir, self.workers)
-            result['translated_dir'] = output_dir
-            
-            # 步骤2: 查找主要tex文件
-            main_tex_file = find_main_tex_file(output_dir)
-            if not main_tex_file:
-                raise Exception(f"在目录 {output_dir} 中未找到主要tex文件")
-            
-            # 步骤3: 添加中文支持
-            add_cjk_support(main_tex_file, force=self.force)
-            
-            # 步骤4: 编译PDF
-            if output_pdf is None:
-                output_pdf = f"{Path(input_dir).name}.pdf"
-            
-            pdf_path = compile_pdf_document(main_tex_file, output_pdf)
-            result['pdf_path'] = pdf_path
+            # 步骤2-4: 编译PDF
+            pdf_path = self._compile_workflow(translated_dir, output_pdf or f"{input_path.name}.pdf")
             
             # 步骤5: 清理
-            if self.cleanup:
-                cleanup_temp_files(main_tex_file.parent)
-                
-            result['success'] = True
-            print(f"✅ 目录 {input_dir} 处理完成: {pdf_path}")
+            cleanup_temp_files(translated_dir)
+            
+            result = {
+                'success': True,
+                'input_dir': str(input_path),
+                'pdf_path': str(pdf_path),
+                'translated_dir': str(translated_dir)
+            }
+            
+            logger.info(f"本地目录 {input_path} 处理完成")
+            return result
             
         except Exception as e:
-            result['error'] = str(e)
-            print(f"❌ 处理目录 {input_dir} 时出错: {e}")
-            
-        return result
+            logger.error(f"处理本地目录 {input_path} 失败: {e}")
+            return {
+                'success': False,
+                'input_dir': str(input_path),
+                'error': str(e)
+            }
+    
+    def _compile_workflow(self, translated_dir: Path, output_pdf: str) -> Path:
+        """编译工作流程"""
+        # 查找主tex文件
+        main_tex = find_main_tex_file(translated_dir)
+        logger.info(f"找到主tex文件: {main_tex}")
+        
+        # 添加CJK支持
+        add_cjk_support(main_tex)
+        
+        # 编译PDF
+        pdf_path = compile_pdf(main_tex, output_pdf)
+        
+        return pdf_path
+    
+    def _cleanup_workflow(self, source_dir: Path, translated_dir: Path):
+        """清理工作流程"""
+        # 清理临时文件
+        cleanup_temp_files(translated_dir)
+        
+        # 根据配置决定是否保留源码
+        if not self.config.keep_source and source_dir.exists():
+            logger.info(f"删除源码目录: {source_dir}")
+            shutil.rmtree(source_dir)
+
+
+# 便捷函数
+def process_arxiv_paper(arxiv_id: str, output_pdf: Optional[str] = None, **config) -> Dict[str, Union[str, bool]]:
+    """
+    处理ArXiv论文的便捷函数
+    
+    Args:
+        arxiv_id: ArXiv论文ID
+        output_pdf: 输出PDF文件名
+        **config: 配置参数
+        
+    Returns:
+        处理结果字典
+    """
+    processor = EasyArxivProcessor(**config)
+    return processor.process_arxiv(arxiv_id, output_pdf)
+
+
+def process_local_directory(input_dir: Union[str, Path], output_pdf: Optional[str] = None, **config) -> Dict[str, Union[str, bool]]:
+    """
+    处理本地目录的便捷函数
+    
+    Args:
+        input_dir: 输入目录路径
+        output_pdf: 输出PDF文件名
+        **config: 配置参数
+        
+    Returns:
+        处理结果字典
+    """
+    processor = EasyArxivProcessor(**config)
+    return processor.process_local(input_dir, output_pdf)

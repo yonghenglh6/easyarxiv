@@ -1,100 +1,109 @@
 """
-ArXiv 论文下载器模块
+EasyArxiv 下载模块
 """
 
-import os
 import shutil
 import tarfile
-import requests
+import logging
+from pathlib import Path
 from typing import Dict
 
+import requests
 
-def download_paper_source(paper_id: str, output_dir: str = './downloads') -> Dict:
-    """
-    从 ArXiv 下载论文源码
+from .config import get_config
+from .exceptions import DownloadError
+
+
+logger = logging.getLogger('easyarxiv.downloader')
+
+
+class ArxivDownloader:
+    """ArXiv论文下载器"""
     
-    Args:
-        paper_id: 论文ID
-        output_dir: 输出目录
+    def __init__(self):
+        self.config = get_config()
+        self.base_url = "https://arxiv.org/src"
+    
+    def download(self, arxiv_id: str) -> Path:
+        """
+        下载并解压ArXiv论文源码
         
-    Returns:
-        包含下载信息的字典
-    """
-    print("\n" + "="*60)
-    print("步骤 1: 下载 ArXiv 论文源码")
-    print("="*60)
+        Args:
+            arxiv_id: ArXiv论文ID
+            
+        Returns:
+            解压后的源码目录路径
+            
+        Raises:
+            DownloadError: 下载失败时抛出
+        """
+        logger.info(f"开始下载论文 {arxiv_id}")
+        
+        try:
+            # 下载tar.gz文件
+            source_data = self._download_source(arxiv_id)
+            
+            # 保存并解压
+            extract_dir = self._extract_source(arxiv_id, source_data)
+            
+            logger.info(f"论文源码已解压至 {extract_dir}")
+            return extract_dir
+            
+        except Exception as e:
+            raise DownloadError(f"下载论文 {arxiv_id} 失败: {e}") from e
     
-    # 创建输出目录
-    if not os.path.exists(output_dir):
-        os.makedirs(output_dir)
-    
-    # 构建下载URL
-    url = f'https://arxiv.org/src/{paper_id}'
-    print(f"正在下载论文源码: {url}")
-    
-    try:
-        # 下载tar.gz文件
+    def _download_source(self, arxiv_id: str) -> bytes:
+        """下载源码数据"""
+        url = f'{self.base_url}/{arxiv_id}'
+        logger.debug(f"下载URL: {url}")
+        
         response = requests.get(url)
-        if response.status_code != 200:
-            raise Exception(f"Failed to download paper source {paper_id}, status code: {response.status_code}")
+        response.raise_for_status()
+        
+        logger.debug(f"下载完成，大小: {len(response.content)} bytes")
+        return response.content
+    
+    def _extract_source(self, arxiv_id: str, source_data: bytes) -> Path:
+        """解压源码数据"""
+        # 确保下载目录存在
+        self.config.download_dir.mkdir(parents=True, exist_ok=True)
         
         # 保存tar.gz文件
-        tar_path = os.path.join(output_dir, f'{paper_id}.tar.gz')
-        with open(tar_path, 'wb') as f:
-            f.write(response.content)
-        
-        print(f"下载完成: {tar_path} ({len(response.content)} bytes)")
+        tar_path = self.config.download_dir / f'{arxiv_id}.tar.gz'
+        tar_path.write_bytes(source_data)
         
         # 创建解压目录
-        extract_dir = os.path.join(output_dir, paper_id)
-        if os.path.exists(extract_dir):
-            print(f"清理已存在的目录: {extract_dir}")
+        extract_dir = self.config.download_dir / arxiv_id
+        if extract_dir.exists():
+            logger.debug(f"清理已存在的目录: {extract_dir}")
             shutil.rmtree(extract_dir)
-        os.makedirs(extract_dir)
+        extract_dir.mkdir()
         
         # 解压tar.gz文件
         try:
             with tarfile.open(tar_path, 'r:gz') as tar:
                 tar.extractall(path=extract_dir)
-            print(f"成功解压到: {extract_dir}")
         except Exception as e:
-            raise Exception(f"Failed to extract tar.gz file: {str(e)}")
+            raise DownloadError(f"解压文件失败: {e}") from e
+        finally:
+            # 删除tar.gz文件（节省空间）
+            if tar_path.exists():
+                tar_path.unlink()
+                logger.debug(f"已删除压缩文件: {tar_path}")
         
-        # 获取解压后的文件列表
-        extracted_files = []
-        for root, dirs, files in os.walk(extract_dir):
-            for file in files:
-                file_path = os.path.join(root, file)
-                relative_path = os.path.relpath(file_path, extract_dir)
-                extracted_files.append(relative_path)
+        return extract_dir
+
+
+# 便捷函数
+def download_paper(arxiv_id: str) -> Path:
+    """
+    下载ArXiv论文的便捷函数
+    
+    Args:
+        arxiv_id: ArXiv论文ID
         
-        # 计算总文件大小
-        total_size = 0
-        for root, dirs, files in os.walk(extract_dir):
-            for file in files:
-                file_path = os.path.join(root, file)
-                total_size += os.path.getsize(file_path)
-        
-        # 返回信息字典
-        result = {
-            'paper_id': paper_id,
-            'src_path': extract_dir,
-            'tar_path': tar_path,
-            'tar_size': os.path.getsize(tar_path),
-            'total_extracted_size': total_size,
-            'extracted_files': extracted_files,
-            'file_count': len(extracted_files)
-        }
-        
-        print(f"解压完成: {len(extracted_files)} 个文件, 总大小: {total_size} bytes")
-        
-        # 删除tar.gz文件（节省空间）
-        if os.path.exists(tar_path):
-            os.remove(tar_path)
-            print(f"已删除压缩文件: {tar_path}")
-        
-        return result
-        
-    except Exception as e:
-        print(f"下载或解压失败: {e}")
-        raise
+    Returns:
+        解压后的源码目录路径
+    """
+    downloader = ArxivDownloader()
+    return downloader.download(arxiv_id)

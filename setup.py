@@ -64,9 +64,6 @@ setup(
     entry_points={
         'console_scripts': [
             'easyarxiv=easyarxiv.cli:main',
-            'easyarxiv-download=easyarxiv.cli:download_main',
-            'easyarxiv-translate=easyarxiv.cli:translate_main',
-            'easyarxiv-compile=easyarxiv.cli:compile_main',
         ],
     },
     keywords=[

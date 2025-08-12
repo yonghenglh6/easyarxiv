@@ -1,46 +1,79 @@
 """
-EasyArxiv - 简单易用的 ArXiv 论文翻译和处理工具
+EasyArxiv - 极简 ArXiv 论文翻译和处理工具
 
-一个用于从 ArXiv 下载、翻译并编译论文的 Python 库。
-支持自动翻译 LaTeX 源码为中文，并生成高质量的 PDF 文档。
+模块化架构版本：功能分模块，结构清晰，易于维护和扩展
 
 主要功能：
 - 从 ArXiv ID 自动下载论文源码
-- 智能翻译 LaTeX 文件为中文
+- 智能翻译 LaTeX 文件为中文  
 - 自动添加中文支持
 - 编译生成中文 PDF 文档
 - 完整的流水线处理
 
 使用示例：
-    from easyarxiv import ArxivPipeline
+    from easyarxiv import EasyArxivProcessor
     
-    # 创建流水线实例
-    pipeline = ArxivPipeline()
+    # 创建处理器实例
+    processor = EasyArxivProcessor()
     
-    # 处理论文
-    result = pipeline.process("2308.02324")
+    # 处理ArXiv论文
+    result = processor.process_arxiv("2308.02324")
     print(f"生成的PDF: {result['pdf_path']}")
+    
+    # 处理本地目录
+    result = processor.process_local("./paper_dir")
+    print(f"生成的PDF: {result['pdf_path']}")
+    
+    # 使用便捷函数
+    from easyarxiv import process_arxiv_paper, process_local_directory
+    
+    result = process_arxiv_paper("2308.02324")
+    result = process_local_directory("./paper_dir")
 """
 
-__version__ = "0.1.0"
-__author__ = "EasyArxiv Team"
+__version__ = "0.3.0"
+__author__ = "EasyArxiv Team" 
 __email__ = "contact@easyarxiv.com"
-__description__ = "简单易用的 ArXiv 论文翻译和处理工具"
+__description__ = "极简 ArXiv 论文翻译和处理工具 - 模块化架构版本"
 
-# 暂时注释掉相对导入，稍后修复
-# from .core import ArxivPipeline, LocalPipeline
-# from .translator import translate_tex_content, should_translate_file
-# from .downloader import download_paper_source
-# from .compiler import compile_pdf_document
-# from .utils import add_cjk_support, cleanup_temp_files
+# 导入主要类和函数
+from .core import EasyArxivProcessor, process_arxiv_paper, process_local_directory
+from .utils import setup_logging
+from .config import get_config, update_config
+from .downloader import download_paper
+from .translator import translate_text, translate_directory
+from .compiler import compile_pdf
 
-# __all__ = [
-#     'ArxivPipeline',
-#     'LocalPipeline', 
-#     'translate_tex_content',
-#     'should_translate_file',
-#     'download_paper_source',
-#     'compile_pdf_document',
-#     'add_cjk_support',
-#     'cleanup_temp_files'
-# ]
+# 导入异常类
+from .exceptions import (
+    EasyArxivError, 
+    DownloadError, 
+    TranslationError, 
+    CompilationError,
+    ConfigurationError
+)
+
+__all__ = [
+    # 核心类和函数
+    'EasyArxivProcessor',
+    'process_arxiv_paper',
+    'process_local_directory',
+    
+    # 工具函数
+    'setup_logging',
+    'get_config',
+    'update_config',
+    
+    # 模块功能
+    'download_paper',
+    'translate_text',
+    'translate_directory', 
+    'compile_pdf',
+    
+    # 异常类
+    'EasyArxivError',
+    'DownloadError',
+    'TranslationError', 
+    'CompilationError',
+    'ConfigurationError'
+]
