@@ -1,0 +1,99 @@
+[build-system]
+requires = ["setuptools>=45", "wheel", "setuptools_scm[toml]>=6.2"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "easyarxiv"
+version = "0.1.0"
+description = "简单易用的 ArXiv 论文翻译和处理工具"
+readme = "README.md"
+license = {file = "LICENSE"}
+authors = [
+    {name = "EasyArxiv Team", email = "contact@easyarxiv.com"}
+]
+maintainers = [
+    {name = "EasyArxiv Team", email = "contact@easyarxiv.com"}
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.7",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Text Processing :: Linguistic",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+keywords = [
+    "arxiv", "paper", "translation", "latex", "pdf", "academic", 
+    "research", "chinese", "pipeline", "automation"
+]
+dependencies = [
+    "requests>=2.25.0",
+    "openai>=1.0.0",
+]
+requires-python = ">=3.7"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=6.0.0",
+    "pytest-cov>=2.0.0",
+    "black>=21.0.0",
+    "flake8>=3.8.0",
+    "mypy>=0.800",
+    "build>=0.7.0",
+    "twine>=3.4.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/easyarxiv/easyarxiv"
+Documentation = "https://easyarxiv.readthedocs.io/"
+Repository = "https://github.com/easyarxiv/easyarxiv"
+"Bug Reports" = "https://github.com/easyarxiv/easyarxiv/issues"
+
+[project.scripts]
+easyarxiv = "easyarxiv.cli:main"
+easyarxiv-download = "easyarxiv.cli:download_main"
+easyarxiv-translate = "easyarxiv.cli:translate_main"
+easyarxiv-compile = "easyarxiv.cli:compile_main"
+
+[tool.setuptools.packages.find]
+include = ["easyarxiv*"]
+
+[tool.black]
+line-length = 88
+target-version = ['py37']
+include = '\.pyi?$'
+extend-exclude = '''
+/(
+  # directories
+  \.eggs
+  | \.git
+  | \.hg
+  | \.mypy_cache
+  | \.tox
+  | \.venv
+  | build
+  | dist
+)/
+'''
+
+[tool.mypy]
+python_version = "3.7"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = "-v --cov=easyarxiv --cov-report=term-missing"
