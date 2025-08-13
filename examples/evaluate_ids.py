@@ -18,12 +18,12 @@ def compute_tex_total_chars(source_dir: Path) -> int:
     return total
 
 
-def evaluate_one(arxiv_id: str, cache_dir: Path) -> dict:
+def evaluate_one(arxiv_id: str, cache_dir: Path, use_llm: bool = True) -> dict:
     paper = EasyArxivPaper(arxiv_id=arxiv_id, cache_dir=cache_dir)
     paper.ensure_assets()
 
     # Structure
-    structure = paper.parse_structure_fine(use_llm=False)
+    structure = paper.parse_structure_fine(use_llm=use_llm)
     std = structure.get("standard", {}) or {}
     std_hit = len(set(std.keys()) & set(essential_keys))
     struct_ratio = round(std_hit / max(1, len(essential_keys)), 4)
@@ -47,12 +47,12 @@ def evaluate_one(arxiv_id: str, cache_dir: Path) -> dict:
     }
 
 
-def main(ids: List[str], cache_dir: str):
+def main(ids: List[str], cache_dir: str, use_llm: bool = True):
     cache = Path(cache_dir)
     results = []
     for pid in ids:
         try:
-            res = evaluate_one(pid, cache)
+            res = evaluate_one(pid, cache, use_llm=use_llm)
         except Exception as e:
             res = {"arxiv_id": pid, "error": str(e)}
         results.append(res)
@@ -74,5 +74,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("ids", nargs="+", help="arXiv IDs to evaluate")
     parser.add_argument("--cache_dir", default="./outputs", help="Cache/output dir")
+    parser.add_argument("--no-llm", action="store_true", help="Disable LLM for structure parsing")
     args = parser.parse_args()
-    main(args.ids, args.cache_dir)
+    main(args.ids, args.cache_dir, use_llm=not args.no_llm)
