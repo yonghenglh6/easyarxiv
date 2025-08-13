@@ -189,3 +189,4 @@ def process_local_directory(input_dir: Union[str, Path], output_pdf: Optional[st
     """
     processor = EasyArxivProcessor(**config)
     return processor.process_local(input_dir, output_pdf)
+

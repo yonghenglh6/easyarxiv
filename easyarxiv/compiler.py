@@ -136,3 +136,4 @@ def compile_pdf(tex_file: Path, output_name: Optional[str] = None) -> Path:
     """
     compiler = LatexCompiler()
     return compiler.compile(tex_file, output_name)
+

@@ -207,3 +207,4 @@ def translate_text(tex_content: str) -> str:
     """
     translator = LatexTranslator()
     return translator.translate_content(tex_content)
+

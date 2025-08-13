@@ -42,3 +42,4 @@ echo "  black easyarxiv/"
 echo ""
 echo "要检查代码风格，请运行："
 echo "  flake8 easyarxiv/"
+

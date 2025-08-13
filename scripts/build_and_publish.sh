@@ -42,3 +42,4 @@ echo "  twine upload dist/*"
 echo ""
 echo "要本地安装，请运行："
 echo "  pip install dist/easyarxiv-*.whl"
+

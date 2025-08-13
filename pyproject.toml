@@ -97,3 +97,4 @@ python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
 addopts = "-v --cov=easyarxiv --cov-report=term-missing"
+

@@ -16,6 +16,7 @@ from .exceptions import EasyArxivError
 def create_parser() -> argparse.ArgumentParser:
     """创建命令行解析器"""
     parser = argparse.ArgumentParser(
+        prog="easyarxiv",
         description="EasyArxiv - 极简ArXiv论文翻译工具",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
@@ -113,3 +114,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
