@@ -37,6 +37,7 @@ try:  # pragma: no cover - optional
         extract_paper_specific_concepts,
         build_concept_mapping,
         materialize_structure,
+        llm_fill_missing_standard,
     )
 except Exception:  # pragma: no cover
     extract_paper_specific_concepts = None  # type: ignore
@@ -173,13 +174,18 @@ class EasyArxivPaper:
         main_tex = self.find_main_tex()
         if extract_paper_specific_concepts is None:
             return {"standard": {}, "concept_map": {}, "paper_specific": {}, "extra": {}}
-        specific = extract_paper_specific_concepts(main_tex, use_llm=use_llm)  # type: ignore[misc]
+        specific = extract_paper_specific_concepts(main_tex, use_llm=use_llm, root_dir=self.paths.source_dir)  # type: ignore[misc]
         mapping = build_concept_mapping(specific, use_llm=use_llm) if build_concept_mapping else {}
         structure = (
             materialize_structure(specific, mapping, self.paths.source_dir, main_tex=main_tex)
             if materialize_structure
             else {"standard": {}, "concept_map": mapping, "paper_specific": specific, "extra": {}}
         )
+        if llm_fill_missing_standard and use_llm:
+            try:
+                structure = llm_fill_missing_standard(structure, main_tex, self.paths.source_dir)  # type: ignore[misc]
+            except Exception:
+                pass
         return structure
 
     # ------------------------------------------------------------------

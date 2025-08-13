@@ -20,7 +20,11 @@ except Exception:  # pragma: no cover
     _AGI_AVAILABLE = False
 
 
-def extract_paper_specific_concepts(main_tex: Path, use_llm: bool = True) -> Dict[str, str]:
+def extract_paper_specific_concepts(
+    main_tex: Path,
+    use_llm: bool = True,
+    root_dir: Optional[Path] = None,
+) -> Dict[str, str]:
     """Extract paper-specific concepts. Values can be inline content or
     relative file paths (strings)."""
     text = main_tex.read_text(encoding="utf-8", errors="ignore")
@@ -28,14 +32,26 @@ def extract_paper_specific_concepts(main_tex: Path, use_llm: bool = True) -> Dic
     # LLM path
     if use_llm and _AGI_AVAILABLE and query_v2 is not None:
         try:  # pragma: no cover - network
+            # Prepare context
+            file_list_snippet = ""
+            try:
+                rd = root_dir or main_tex.parent
+                candidates = [str(p.relative_to(rd)) for p in rd.rglob('*.tex')]
+                candidates = candidates[:80]
+                file_list_snippet = "\nFiles (relative):\n- " + "\n- ".join(candidates)
+            except Exception:
+                pass
+            preview = text[:4000]
+
             system = (
                 "You are an expert at analyzing LaTeX papers. "
-                "Extract paper-specific concept keys from the given main.tex. "
-                "Return a compact JSON object mapping concept_name -> value, where value is either a short inline string (if content is local) or a relative file path (e.g., sections/intro.tex). "
-                "Prefer returning file paths for large sections."
+                "Task: extract paper-specific concept keys from the provided main.tex and file list. "
+                "Return JSON only (no code fences). "
+                "Keys should be concise (e.g., intro, introduction, related_work, method, experiments, results, discussion, conclusion, appendix, acknowledgements, references, title, authors, affiliations, abstract). "
+                "Values should be either a short inline string or a relative file path (e.g., sections/intro.tex). Prefer file paths for long sections."
             )
             user = (
-                "Main.tex content below. Output ONLY JSON (no code fences).\n\n" + text
+                "Main.tex (truncated):\n" + preview + file_list_snippet + "\nOutput JSON mapping concept_name -> value."
             )
             resp = query_v2.chat([
                 {"role": "system", "content": system},
@@ -52,7 +68,9 @@ def extract_paper_specific_concepts(main_tex: Path, use_llm: bool = True) -> Dic
                 try:
                     data = json.loads(c)
                     if isinstance(data, dict):
-                        # Keep only str->str
+                        # Allow nested under 'paper_specific'
+                        if 'paper_specific' in data and isinstance(data['paper_specific'], dict):
+                            data = data['paper_specific']
                         return {str(k): str(v) for k, v in data.items()}
                 except Exception:
                     continue
@@ -100,12 +118,13 @@ def build_concept_mapping(paper_specific: Dict[str, str], use_llm: bool = True) 
             fixed = sorted(list(essential_keys))
             system = (
                 "Map paper-specific concept names to a fixed set of standard concepts. "
-                "Return a pure JSON object mapping input_key -> standard_key."
+                "Return a pure JSON object mapping input_key -> standard_key. "
+                "Only include keys that can be mapped."
             )
             user = (
                 "Input keys: " + ", ".join(keys) + "\n" +
                 "Standard concepts: " + ", ".join(fixed) + "\n" +
-                "Only include keys that can be mapped."
+                "Rules: prefer introduction for intro, related_work for related, method for approach/method, experiments/results/discussion/conclusion accordingly; handle appendix/acknowledgements/references."
             )
             resp = query_v2.chat([
                 {"role": "system", "content": system},
@@ -147,6 +166,78 @@ def build_concept_mapping(paper_specific: Dict[str, str], use_llm: bool = True) 
         elif lowered in ("references", "bibliography"):
             mapping[key] = "references"
     return mapping
+
+
+def llm_fill_missing_standard(
+    structure: Dict[str, Any],
+    main_tex: Path,
+    root_dir: Path,
+) -> Dict[str, Any]:
+    """Use LLM to fill missing standard keys by proposing file paths or inline.
+
+    Returns an updated structure dict (does not mutate original).
+    """
+    if not (_AGI_AVAILABLE and query_v2 is not None):
+        return structure
+
+    # Determine missing keys
+    std = dict(structure.get('standard') or {})
+    missing = [k for k in essential_keys if k not in std]
+    if not missing:
+        return structure
+
+    # Prepare context
+    try:
+        main_text = main_tex.read_text(encoding='utf-8', errors='ignore')[:4000]
+    except Exception:
+        main_text = ''
+    try:
+        files = [str(p.relative_to(root_dir)) for p in root_dir.rglob('*.tex')]
+        files = files[:120]
+    except Exception:
+        files = []
+
+    system = (
+        "Given a LaTeX project, for each requested standard concept, suggest either "
+        "a relative .tex file path that contains it or provide a short inline summary. "
+        "Return JSON only with shape: {standard: value}."
+    )
+    user = (
+        "Missing standard concepts: " + ", ".join(sorted(missing)) + "\n" +
+        "Files (relative):\n- " + "\n- ".join(files) + "\n" +
+        "Main.tex (truncated):\n" + main_text
+    )
+    try:  # pragma: no cover - network
+        resp = query_v2.chat([
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ])
+        import json, re
+        m = re.search(r"\{[\s\S]*\}", resp)
+        candidate = m.group(0) if m else resp
+        data = json.loads(candidate)
+        if isinstance(data, dict):
+            # Resolve file paths to content when possible
+            for k, v in data.items():
+                if not isinstance(v, str):
+                    continue
+                val = v
+                # path-like heuristic
+                if '/' in v or v.endswith('.tex'):
+                    p = (root_dir / v)
+                    if p.suffix != '.tex':
+                        p = p.with_suffix('.tex')
+                    try:
+                        val = p.read_text(encoding='utf-8', errors='ignore')
+                    except Exception:
+                        val = v
+                std[k] = val
+        return {
+            **structure,
+            'standard': std,
+        }
+    except Exception:
+        return structure
 
 
 essential_keys = {
