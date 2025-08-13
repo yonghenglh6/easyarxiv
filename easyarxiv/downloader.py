@@ -23,6 +23,7 @@ class ArxivDownloader:
     def __init__(self):
         self.config = get_config()
         self.base_url = "https://arxiv.org/src"
+        self.pdf_base_url = "https://arxiv.org/pdf"
     
     def download(self, arxiv_id: str) -> Path:
         """
@@ -51,6 +52,39 @@ class ArxivDownloader:
             
         except Exception as e:
             raise DownloadError(f"下载论文 {arxiv_id} 失败: {e}") from e
+
+    # 新增：下载原始 PDF
+    def download_pdf(self, arxiv_id: str, dest_path: Path | None = None) -> Path:
+        """下载论文原始 PDF 到 `<base_output_dir>/<id>/original.pdf` 或指定路径。
+
+        Args:
+            arxiv_id: 论文 ID
+            dest_path: 目标保存路径；不提供则保存为 `<base_output_dir>/<id>/original.pdf`
+
+        Returns:
+            保存后的 PDF 路径
+
+        Raises:
+            DownloadError: 下载失败
+        """
+        try:
+            paper_root = self.config.base_output_dir / arxiv_id
+            paper_root.mkdir(parents=True, exist_ok=True)
+            target_path = dest_path or (paper_root / "original.pdf")
+
+            url = f"{self.pdf_base_url}/{arxiv_id}.pdf"
+            logger.info(f"下载原始PDF: {url}")
+            resp = requests.get(url, stream=True)
+            resp.raise_for_status()
+
+            with open(target_path, "wb") as f:
+                for chunk in resp.iter_content(chunk_size=8192):
+                    if chunk:
+                        f.write(chunk)
+            logger.info(f"原始PDF已保存: {target_path}")
+            return target_path
+        except Exception as e:  # noqa: BLE001
+            raise DownloadError(f"下载原始PDF失败: {e}") from e
     
     def _download_source(self, arxiv_id: str) -> bytes:
         """下载源码数据"""
@@ -110,4 +144,10 @@ def download_paper(arxiv_id: str) -> Path:
     """
     downloader = ArxivDownloader()
     return downloader.download(arxiv_id)
+
+
+# 新增便捷函数：下载原始 PDF
+def download_pdf(arxiv_id: str, dest_path: Path | None = None) -> Path:
+    downloader = ArxivDownloader()
+    return downloader.download_pdf(arxiv_id, dest_path)
 

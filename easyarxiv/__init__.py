@@ -38,6 +38,7 @@ __description__ = "极简 ArXiv 论文翻译和处理工具 - 模块化架构版
 
 # 导入主要类和函数
 from .core import EasyArxivProcessor, process_arxiv_paper, process_local_directory
+from .paper import EasyArxivPaper
 from .utils import setup_logging
 from .config import get_config, update_config
 from .downloader import download_paper
@@ -58,6 +59,7 @@ __all__ = [
     'EasyArxivProcessor',
     'process_arxiv_paper',
     'process_local_directory',
+    'EasyArxivPaper',
     
     # 工具函数
     'setup_logging',
