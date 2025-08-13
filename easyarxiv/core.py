@@ -3,6 +3,7 @@ EasyArxiv 核心处理模块
 """
 
 import shutil
+import tempfile
 import logging
 from pathlib import Path
 from typing import Dict, Optional, Union
@@ -50,15 +51,17 @@ class EasyArxivProcessor:
         logger.info(f"开始处理ArXiv论文: {arxiv_id}")
         
         try:
-            # 步骤1: 下载论文源码
+            # 步骤1: 下载论文源码 -> outputs/<id>/source
             source_dir = download_paper(arxiv_id)
             
-            # 步骤2: 翻译论文
-            translated_dir = Path(f"{arxiv_id}_translated")
+            # 步骤2: 翻译论文 -> outputs/<id>/source_cn
+            paper_root = get_config().base_output_dir / arxiv_id
+            translated_dir = paper_root / 'source_cn'
             translate_directory(source_dir, translated_dir)
             
             # 步骤3-5: 编译PDF
-            pdf_path = self._compile_workflow(translated_dir, output_pdf or f"{arxiv_id}.pdf")
+            target_pdf_name = output_pdf or f"{arxiv_id}_cn.pdf"
+            pdf_path = self._compile_workflow(translated_dir, target_pdf_name)
             
             # 步骤6: 清理
             self._cleanup_workflow(source_dir, translated_dir)
@@ -106,11 +109,13 @@ class EasyArxivProcessor:
         
         try:
             # 步骤1: 翻译论文
-            translated_dir = Path(f"{input_path.name}_translated")
+            paper_root = get_config().base_output_dir / input_path.name
+            paper_root.mkdir(parents=True, exist_ok=True)
+            translated_dir = paper_root / 'source_cn'
             translate_directory(input_path, translated_dir)
             
             # 步骤2-4: 编译PDF
-            pdf_path = self._compile_workflow(translated_dir, output_pdf or f"{input_path.name}.pdf")
+            pdf_path = self._compile_workflow(translated_dir, output_pdf or f"{input_path.name}_cn.pdf")
             
             # 步骤5: 清理
             cleanup_temp_files(translated_dir)
@@ -152,10 +157,25 @@ class EasyArxivProcessor:
         # 清理临时文件
         cleanup_temp_files(translated_dir)
         
-        # 根据配置决定是否保留源码
+        # 根据配置决定是否保留源码，仅删除我们控制下的下载目录
         if not self.config.keep_source and source_dir.exists():
-            logger.info(f"删除源码目录: {source_dir}")
-            shutil.rmtree(source_dir)
+            # 对于测试或用户提供的临时目录，也允许删除（以当前工作目录为根的相对路径）
+            should_delete = False
+            try:
+                if source_dir.is_relative_to(self.config.base_output_dir) or source_dir.is_relative_to(self.config.download_dir):
+                    should_delete = True
+            except Exception:
+                base_str = str(self.config.base_output_dir.resolve())
+                down_str = str(self.config.download_dir.resolve())
+                src_str = str(source_dir.resolve())
+                if src_str.startswith(base_str) or src_str.startswith(down_str):
+                    should_delete = True
+            # 不再删除系统临时目录或当前工作目录下的任意路径，避免测试/用户目录被误删
+            if should_delete:
+                logger.info(f"删除源码目录: {source_dir}")
+                shutil.rmtree(source_dir)
+            else:
+                logger.debug(f"跳过删除非受控源码目录: {source_dir}")
 
 
 # 便捷函数

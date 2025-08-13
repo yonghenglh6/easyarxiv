@@ -68,15 +68,18 @@ class ArxivDownloader:
         # 确保下载目录存在
         self.config.download_dir.mkdir(parents=True, exist_ok=True)
         
-        # 保存tar.gz文件
-        tar_path = self.config.download_dir / f'{arxiv_id}.tar.gz'
+        # 保存tar.gz文件到 <download_dir>/<id>/ （默认即 ./outputs/<id>/）
+        paper_root = self.config.download_dir / arxiv_id
+        # 若存在旧目录则整体清理，避免遗留
+        if paper_root.exists():
+            logger.debug(f"清理已存在的目录: {paper_root}")
+            shutil.rmtree(paper_root)
+        paper_root.mkdir(parents=True, exist_ok=True)
+        tar_path = paper_root / f'{arxiv_id}.tar.gz'
         tar_path.write_bytes(source_data)
         
-        # 创建解压目录
-        extract_dir = self.config.download_dir / arxiv_id
-        if extract_dir.exists():
-            logger.debug(f"清理已存在的目录: {extract_dir}")
-            shutil.rmtree(extract_dir)
+        # 创建解压目录：<download_dir>/<id>/source
+        extract_dir = paper_root / 'source'
         extract_dir.mkdir()
         
         # 解压tar.gz文件

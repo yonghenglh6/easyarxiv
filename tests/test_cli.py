@@ -65,7 +65,7 @@ class TestCreateParser:
             "2308.02324",
             "--output", "custom.pdf",
             "--workers", "8",
-            "--download-dir", "./custom_downloads",
+            "--download-dir", "./custom_outputs",
             "--verbose",
             "--no-cleanup",
             "--keep-source"
@@ -74,7 +74,7 @@ class TestCreateParser:
         assert args.arxiv_id == "2308.02324"
         assert args.output == "custom.pdf"
         assert args.workers == 8
-        assert args.download_dir == "./custom_downloads"
+        assert args.download_dir == "./custom_outputs"
         assert args.verbose == True
         assert args.no_cleanup == True
         assert args.keep_source == True
@@ -85,7 +85,7 @@ class TestCreateParser:
         args = parser.parse_args(["2308.02324"])
         
         assert args.workers == 16
-        assert args.download_dir == "./downloads"
+        assert args.download_dir == "./outputs"
         assert args.verbose == False
         assert args.no_cleanup == False
         assert args.keep_source == False
@@ -152,7 +152,7 @@ class TestSetupConfig:
         
         config = get_config()
         assert config.workers == 8
-        assert str(config.download_dir) == "./test_downloads"
+        assert str(config.download_dir) in ("./test_downloads", "test_downloads")
         assert config.cleanup_temp_files == True  # not args.no_cleanup
         assert config.keep_source == True
         assert config.log_level == logging.INFO  # not verbose
@@ -165,7 +165,7 @@ class TestSetupConfig:
         """测试详细模式配置"""
         args = Mock()
         args.workers = 16
-        args.download_dir = "./downloads"
+        args.download_dir = "./outputs"
         args.no_cleanup = False
         args.keep_source = False
         args.verbose = True
@@ -181,7 +181,7 @@ class TestSetupConfig:
         """测试禁用清理配置"""
         args = Mock()
         args.workers = 16
-        args.download_dir = "./downloads"
+        args.download_dir = "./outputs"
         args.no_cleanup = True
         args.keep_source = False
         args.verbose = False

@@ -49,7 +49,7 @@ class TestArxivDownloader:
         
         # 设置下载目录
         downloader = ArxivDownloader()
-        downloader.config.download_dir = temp_dir / "downloads"
+        downloader.config.download_dir = temp_dir / "outputs"
         
         # 执行下载
         result = downloader.download("2308.02324")
@@ -83,7 +83,7 @@ class TestArxivDownloader:
         mock_get.return_value = mock_response
         
         downloader = ArxivDownloader()
-        downloader.config.download_dir = temp_dir / "downloads"
+        downloader.config.download_dir = temp_dir / "outputs"
         
         with pytest.raises(DownloadError, match="下载论文 test_paper 失败"):
             downloader.download("test_paper")
@@ -170,7 +170,7 @@ class TestArxivDownloader:
         tar_data = tar_path.read_bytes()
         
         downloader = ArxivDownloader()
-        downloader.config.download_dir = temp_dir / "downloads"
+        downloader.config.download_dir = temp_dir / "outputs"
         
         # 确保下载目录存在
         downloader.config.download_dir.mkdir()
@@ -212,14 +212,14 @@ class TestDownloaderIntegration:
         from easyarxiv.config import update_config
         
         # 设置自定义下载目录
-        custom_dir = temp_dir / "custom_downloads"
+        custom_dir = temp_dir / "custom_outputs"
         update_config(download_dir=str(custom_dir))
         
         downloader = ArxivDownloader()
         assert str(downloader.config.download_dir) == str(custom_dir)
         
         # 恢复默认配置
-        update_config(download_dir="./downloads")
+        update_config(download_dir="./outputs")
     
     @patch('requests.get')
     def test_full_download_workflow(self, mock_get, temp_dir):
@@ -253,7 +253,7 @@ class TestDownloaderIntegration:
         
         # 设置下载器
         downloader = ArxivDownloader()
-        downloader.config.download_dir = temp_dir / "downloads"
+        downloader.config.download_dir = temp_dir / "outputs"
         
         # 执行下载
         result = downloader.download("2308.02324")

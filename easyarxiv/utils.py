@@ -7,7 +7,8 @@ import logging
 from pathlib import Path
 from typing import Optional
 
-from .config import get_config
+import shutil as _shutil
+from .config import get_config, update_config
 from .exceptions import FileNotFoundError
 
 
@@ -36,8 +37,9 @@ def setup_logging(level: int = None) -> None:
 # ============================================================================
 
 def find_main_tex_file(directory: Path) -> Path:
-    """查找目录中的主tex文件，使用改进的启发式算法"""
-    tex_files = list(directory.glob("*.tex"))
+    """查找目录中的主tex文件，使用改进的启发式算法（递归）。"""
+    # 递归搜索更稳健，兼容子目录结构
+    tex_files = list(directory.rglob("*.tex"))
     
     if not tex_files:
         raise FileNotFoundError(f"在目录 {directory} 中未找到tex文件")
@@ -86,7 +88,7 @@ def _choose_best_main_tex_file(tex_files: list[Path]) -> Path:
                 logger.debug(f"根据最高优先级选择: {tex_file.name}")
                 return tex_file
     
-    # 2. 数字开头的文件（可能是ArXiv ID）
+    # 2. 数字开头的文件（可能是ArXiv ID 或 arXiv风格命名）
     arxiv_files = []
     for tex_file in tex_files:
         if tex_file.name[0].isdigit():
@@ -220,61 +222,69 @@ def cleanup_temp_files(directory: Path) -> None:
 # ============================================================================
 
 def add_cjk_support(tex_file: Path) -> None:
-    """为LaTeX文件添加CJK支持"""
+    """为LaTeX文件添加CJK支持。
+    规则调整：无论是否检测到中文，都注入 CJKutf8（在缺少中文时也安全）。
+    同时尝试在有 xelatex 时切到 xeCJK 方案。
+    """
     logger.info(f"为 {tex_file.name} 添加中文支持")
-    
+
     content = tex_file.read_text(encoding='utf-8')
-    
-    # 检查是否已有CJK支持
-    if '\\usepackage{CJKutf8}' in content and '\\begin{CJK}' in content:
-        logger.info("已存在CJK支持，跳过")
-        return
-    
     original_content = content
-    
-    # 添加CJK包
-    if '\\usepackage{CJKutf8}' not in content:
-        # 找到最后一个usepackage行后添加
-        lines = content.split('\n')
-        last_package_idx = -1
-        
-        for i, line in enumerate(lines):
-            if line.strip().startswith('\\usepackage'):
-                last_package_idx = i
-        
-        if last_package_idx >= 0:
-            # 在最后一个包后添加
-            lines.insert(last_package_idx + 1, '\\usepackage{CJKutf8}')
-        else:
-            # 如果没有其他包，在documentclass后添加
+
+    has_xelatex = _shutil.which('xelatex') is not None
+    if has_xelatex:
+        if get_config().latex_engine != 'xelatex':
+            update_config(latex_engine='xelatex')
+            logger.info("检测到 xelatex，已将编译引擎切换为 xelatex")
+        if '\\usepackage{xeCJK}' not in content:
+            lines = content.split('\n')
+            insert_idx = None
             for i, line in enumerate(lines):
-                if line.strip().startswith('\\documentclass'):
-                    lines.insert(i + 1, '\\usepackage{CJKutf8}')
-                    break
-        
-        content = '\n'.join(lines)
-        logger.debug("添加CJKutf8包")
-    
-    # 添加CJK环境
-    if '\\begin{CJK}' not in content:
-        content = re.sub(
-            r'(\\begin\{document\})',
-            r'\1\n\\begin{CJK}{UTF8}{gbsn}',
-            content
-        )
-        content = re.sub(
-            r'(\\end\{document\})',
-            r'\\end{CJK}\n\1',
-            content
-        )
-        logger.debug("添加CJK环境")
-    
-    # 只有内容发生变化时才写入文件
+                if line.strip().startswith('\\usepackage'):
+                    insert_idx = i
+            if insert_idx is not None:
+                lines.insert(insert_idx + 1, '\\usepackage{xeCJK}')
+            else:
+                for i, line in enumerate(lines):
+                    if line.strip().startswith('\\documentclass'):
+                        lines.insert(i + 1, '\\usepackage{xeCJK}')
+                        break
+            content = '\n'.join(lines)
+            logger.debug("已添加 xeCJK 包")
+    else:
+        if '\\usepackage{CJKutf8}' not in content:
+            lines = content.split('\n')
+            last_package_idx = -1
+            for i, line in enumerate(lines):
+                if line.strip().startswith('\\usepackage'):
+                    last_package_idx = i
+            if last_package_idx >= 0:
+                lines.insert(last_package_idx + 1, '\\usepackage{CJKutf8}')
+            else:
+                for i, line in enumerate(lines):
+                    if line.strip().startswith('\\documentclass'):
+                        lines.insert(i + 1, '\\usepackage{CJKutf8}')
+                        break
+            content = '\n'.join(lines)
+            logger.debug("添加CJKutf8包")
+        if '\\begin{CJK}' not in content:
+            content = re.sub(
+                r'(\\begin\{document\})',
+                r'\\usepackage{CJKutf8}\n\\begin{document}\n\\begin{CJK}{UTF8}{gbsn}',
+                content,
+                count=1
+            )
+            content = re.sub(
+                r'(\\end\{document\})',
+                r'\\end{CJK}\n\\end{document}',
+                content,
+                count=1
+            )
+            logger.debug("添加CJK环境")
+
     if content != original_content:
         tex_file.write_text(content, encoding='utf-8')
-        logger.info("CJK支持添加完成")
-    else:
-        logger.info("文件已包含完整的CJK支持")
+        logger.info("中文支持注入完成")
 
 
 def has_chinese_characters(content: str) -> bool:

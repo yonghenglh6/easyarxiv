@@ -54,44 +54,78 @@ class LatexCompiler:
             raise CompilationError(f"编译 {tex_file.name} 失败: {e}") from e
     
     def _run_compilation(self, tex_file: Path) -> Path:
-        """执行LaTeX编译"""
+        """执行LaTeX编译（含文献处理与多次编译以稳定交叉引用）。"""
         tex_dir = tex_file.parent
-        
-        # 记录编译前的PDF文件
+        job_name = tex_file.stem
+
+        def _run(cmd: list[str]) -> subprocess.CompletedProcess:
+            logger.debug(f"执行编译命令: {' '.join(cmd)}")
+            return subprocess.run(
+                cmd,
+                cwd=tex_dir,
+                capture_output=True,
+                text=True,
+                encoding='utf-8',
+                errors='replace'
+            )
+
+        def _run_latex_pass() -> subprocess.CompletedProcess:
+            return _run([
+                self.config.latex_engine,
+                f"-interaction={self.config.latex_interaction}",
+                tex_file.name,
+            ])
+
+        # 记录编译前的PDF文件，并确保输出 PDF 落到 outputs/<id>/ 根目录
         pdf_files_before = set(tex_dir.glob("*.pdf"))
-        
-        # 构建编译命令
-        cmd = [
-            self.config.latex_engine,
-            f"-interaction={self.config.latex_interaction}",
-            tex_file.name
-        ]
-        
-        logger.debug(f"执行编译命令: {' '.join(cmd)}")
-        
-        # 执行编译
-        result = subprocess.run(
-            cmd,
-            cwd=tex_dir,
-            capture_output=True,
-            text=True,
-            encoding='utf-8',
-            errors='replace'
-        )
-        
-        # 检查编译结果
+
+        # 第一次 LaTeX 编译
+        result = _run_latex_pass()
         self._check_compilation_result(result, tex_dir)
-        
+
+        # 判断是否需要文献处理（bibtex/biber）
+        aux_path = tex_dir / f"{job_name}.aux"
+        bcf_path = tex_dir / f"{job_name}.bcf"
+        need_biber = bcf_path.exists()
+        need_bibtex = False
+        if aux_path.exists():
+            try:
+                aux_text = aux_path.read_text(encoding='utf-8', errors='ignore')
+                # 常见标记：\citation, \bibdata, \bibstyle
+                if any(marker in aux_text for marker in ("\\citation", "\\bibdata", "\\bibstyle")):
+                    need_bibtex = True
+            except Exception:
+                pass
+
+        # 若使用 biblatex 优先 biber；否则尝试 bibtex
+        if need_biber:
+            result = _run(["biber", job_name])
+            self._check_compilation_result(result, tex_dir)
+            # biber 后至少两次 LaTeX 以收敛交叉引用
+            result = _run_latex_pass(); self._check_compilation_result(result, tex_dir)
+            result = _run_latex_pass(); self._check_compilation_result(result, tex_dir)
+        elif need_bibtex:
+            result = _run(["bibtex", job_name])
+            self._check_compilation_result(result, tex_dir)
+            result = _run_latex_pass(); self._check_compilation_result(result, tex_dir)
+            result = _run_latex_pass(); self._check_compilation_result(result, tex_dir)
+        else:
+            # 无文献，也再跑一遍以稳定目录/引用
+            result = _run_latex_pass(); self._check_compilation_result(result, tex_dir)
+
         # 查找新生成的PDF文件
         pdf_files_after = set(tex_dir.glob("*.pdf"))
         new_pdf_files = pdf_files_after - pdf_files_before
-        
+
         if new_pdf_files:
             return list(new_pdf_files)[0]
-        elif pdf_files_after:
+        if pdf_files_after:
+            # 若没有新增但已有 PDF，选择与 job_name 匹配的优先
+            for pdf in pdf_files_after:
+                if pdf.stem == job_name:
+                    return pdf
             return list(pdf_files_after)[0]
-        else:
-            raise CompilationError("未找到生成的PDF文件")
+        raise CompilationError("未找到生成的PDF文件")
     
     def _check_compilation_result(self, result: subprocess.CompletedProcess, tex_dir: Path):
         """检查编译结果"""
@@ -109,9 +143,10 @@ class LatexCompiler:
         """重命名PDF文件"""
         target_pdf = Path(output_name)
         
-        # 如果不是绝对路径，则相对于当前工作目录
+        # 如果不是绝对路径，则输出到 paper_root（source_cn 的上一级目录）
         if not target_pdf.is_absolute():
-            target_pdf = Path.cwd() / target_pdf
+            paper_root = pdf_path.parent.parent if pdf_path.parent.name == 'source_cn' else Path.cwd()
+            target_pdf = paper_root / target_pdf
         
         try:
             shutil.move(str(pdf_path), str(target_pdf))

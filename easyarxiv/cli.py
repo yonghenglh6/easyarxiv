@@ -36,7 +36,7 @@ def create_parser() -> argparse.ArgumentParser:
     parser.add_argument('-l', '--local', help='本地LaTeX目录路径')
     parser.add_argument('-o', '--output', help='输出PDF文件名')
     parser.add_argument('-w', '--workers', type=int, default=16, help='并发线程数 (默认: 16)')
-    parser.add_argument('-d', '--download-dir', default='./downloads', help='下载目录 (默认: ./downloads)')
+    parser.add_argument('-d', '--download-dir', default='./outputs', help='输出根目录 (默认: ./outputs)')
     parser.add_argument('--no-cleanup', action='store_true', help='不清理临时文件')
     parser.add_argument('--keep-source', action='store_true', help='保留下载的源码')
     parser.add_argument('-v', '--verbose', action='store_true', help='详细输出')
@@ -58,6 +58,7 @@ def setup_config(args) -> None:
     config_updates = {
         'workers': args.workers,
         'download_dir': args.download_dir,
+        'base_output_dir': args.download_dir,
         'cleanup_temp_files': not args.no_cleanup,
         'keep_source': args.keep_source,
         'log_level': logging.DEBUG if args.verbose else logging.INFO

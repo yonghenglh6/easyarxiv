@@ -14,7 +14,7 @@ def example_arxiv_pipeline():
     
     # 创建流水线实例
     pipeline = ArxivPipeline(
-        download_dir="./downloads",
+        download_dir="./outputs",
         workers=8,
         force=True,
         keep_source=False,
@@ -95,7 +95,7 @@ def example_step_by_step():
         
         # 步骤2: 翻译
         print("\n步骤2: 翻译论文...")
-        output_dir = f"./{arxiv_id}_translated_manual"
+        output_dir = f"./outputs/{arxiv_id}/source_cn"
         translate_directory(source_dir, output_dir, workers=4)
         print(f"翻译完成: {output_dir}")
         

@@ -172,9 +172,9 @@ Thumbs.db
 
 # EasyArxiv specific files and directories
 downloads/
+outputs/
 *_translated/
 debug_responses/
-*.pdf
 *.tar.gz
 
 # LaTeX auxiliary files
@@ -220,3 +220,4 @@ logs/
 # Cache directories
 .cache/
 cache/
+outputs

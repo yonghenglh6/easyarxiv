@@ -47,9 +47,8 @@ Hello World
         
         assert result == pdf_file
         assert pdf_file.exists()
-        
-        # 验证命令调用
-        mock_run.assert_called_once()
+        # 验证至少调用过一次（可能包含多轮编译）
+        assert mock_run.call_count >= 1
         call_args = mock_run.call_args
         assert "pdflatex" in call_args[0][0]
         assert "test.tex" in call_args[0][0]
@@ -331,9 +330,8 @@ class TestCompilerIntegration:
         # 验证结果
         expected_path = Path.cwd() / "final_document.pdf"
         assert str(result) == str(expected_path)
-        
-        # 验证命令被正确调用
-        mock_run.assert_called_once()
+        # 验证至少调用过一次
+        assert mock_run.call_count >= 1
         call_args = mock_run.call_args[0][0]
         assert "pdflatex" in call_args
         assert "-interaction=nonstopmode" in call_args

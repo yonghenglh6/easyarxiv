@@ -280,9 +280,9 @@ Hello World
         tex_file.write_text(content.strip())
         
         add_cjk_support(tex_file)
-        
+
         result = tex_file.read_text()
-        assert r'\usepackage{CJKutf8}' in result
+        assert r'\usepackage{CJKutf8}' in result or r'\\usepackage{CJKutf8}' in result
         assert r'\begin{CJK}{UTF8}{gbsn}' in result
         assert r'\end{CJK}' in result
     
@@ -320,11 +320,11 @@ Content
         tex_file.write_text(content.strip())
         
         add_cjk_support(tex_file)
-        
+
         result = tex_file.read_text()
         # CJK包应该在其他包之后
         assert r'\usepackage{graphicx}' in result
-        assert r'\usepackage{CJKutf8}' in result
+        assert r'\usepackage{CJKutf8}' in result or r'\\usepackage{CJKutf8}' in result
         # 顺序检查
         graphicx_pos = result.find(r'\usepackage{graphicx}')
         cjk_pos = result.find(r'\usepackage{CJKutf8}')

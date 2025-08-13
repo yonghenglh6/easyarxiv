@@ -21,7 +21,7 @@ class TestEasyArxivConfig:
         """测试使用默认值创建配置"""
         config = EasyArxivConfig()
         
-        assert config.download_dir == Path("./downloads")
+        assert config.download_dir == Path("./outputs")
         assert config.workers == 16
         assert config.log_level == logging.INFO
         assert config.max_chunk_size == 30000
@@ -34,13 +34,13 @@ class TestEasyArxivConfig:
     def test_config_creation_with_custom_values(self):
         """测试使用自定义值创建配置"""
         config = EasyArxivConfig(
-            download_dir="./custom_downloads",
+            download_dir="./custom_outputs",
             workers=8,
             log_level=logging.DEBUG,
             cleanup_temp_files=False
         )
         
-        assert config.download_dir == Path("./custom_downloads")
+        assert config.download_dir == Path("./custom_outputs")
         assert config.workers == 8
         assert config.log_level == logging.DEBUG
         assert config.cleanup_temp_files == False
@@ -53,7 +53,7 @@ class TestEasyArxivConfig:
     
     def test_config_creates_download_directory(self, temp_dir):
         """测试配置会创建下载目录"""
-        download_path = temp_dir / "test_downloads"
+        download_path = temp_dir / "test_outputs"
         assert not download_path.exists()
         
         config = EasyArxivConfig(download_dir=str(download_path))

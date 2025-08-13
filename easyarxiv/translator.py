@@ -3,6 +3,7 @@ EasyArxiv 翻译模块
 """
 
 import re
+import os
 import json
 import shutil
 import logging
@@ -10,7 +11,21 @@ from pathlib import Path
 from typing import Optional
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from agi_utils import query_v2
+# 可选依赖：OpenAI 官方SDK（优先使用）与 agi_utils 兼容支持
+try:
+    from openai import OpenAI  # type: ignore
+    _OPENAI_AVAILABLE = True
+except Exception:
+    OpenAI = None  # type: ignore
+    _OPENAI_AVAILABLE = False
+
+# 可选依赖：在缺少 agi_utils 时优雅降级为直传
+try:
+    from agi_utils import query_v2  # type: ignore
+    _AGI_AVAILABLE = True
+except Exception:  # noqa: BLE001 - 兼容多种导入失败场景
+    query_v2 = None  # type: ignore
+    _AGI_AVAILABLE = False
 
 from .config import get_config
 from .utils import should_translate_file
@@ -39,22 +54,48 @@ class LatexTranslator:
         if not tex_content.strip():
             return tex_content
         
+        # 优先使用 OpenAI 官方 SDK，其次 agi_utils；都不可用则直传
         prompt = self._build_translation_prompt(tex_content)
-        
-        try:
-            messages = [{'role': 'user', 'content': prompt}]
-            response = query_v2.chat(messages)
-            
-            translated_text = self._extract_translation(response)
-            if translated_text:
-                return translated_text
-            else:
-                logger.warning("翻译失败，返回原文")
-                return tex_content
-                
-        except Exception as e:
-            logger.error(f"翻译出错: {e}")
-            return tex_content
+
+        # 1) OpenAI 官方 SDK
+        if _OPENAI_AVAILABLE:
+            try:
+                client = OpenAI(
+                    base_url=os.getenv("OPENAI_BASE_URL", None) or None,
+                )
+                model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+                messages = [
+                    {"role": "system", "content": "You are a LaTeX translation assistant."},
+                    {"role": "user", "content": prompt},
+                ]
+                resp = client.chat.completions.create(
+                    model=model,
+                    messages=messages,
+                    temperature=0.2,
+                )
+                content = resp.choices[0].message.content or ""
+                translated_text = self._extract_translation(content)
+                if translated_text:
+                    return translated_text
+                logger.warning("OpenAI 返回无法解析为JSON，回退为原文")
+            except Exception as e:  # noqa: BLE001
+                logger.warning(f"OpenAI 翻译失败，尝试其他后端: {e}")
+
+        # 2) agi_utils 后端
+        if _AGI_AVAILABLE:
+            try:
+                messages = [{'role': 'user', 'content': prompt}]
+                response = query_v2.chat(messages)  # type: ignore[union-attr]
+                translated_text = self._extract_translation(response)
+                if translated_text:
+                    return translated_text
+                logger.warning("agi_utils 返回无法解析为JSON，回退为原文")
+            except Exception as e:  # noqa: BLE001
+                logger.warning(f"agi_utils 翻译失败: {e}")
+
+        # 3) 无可用后端：直传
+        logger.debug("未检测到可用翻译后端或解析失败，跳过翻译并返回原文")
+        return tex_content
     
     def _build_translation_prompt(self, tex_content: str) -> str:
         """构建翻译提示"""
