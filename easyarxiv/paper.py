@@ -176,7 +176,7 @@ class EasyArxivPaper:
         specific = extract_paper_specific_concepts(main_tex, use_llm=use_llm)  # type: ignore[misc]
         mapping = build_concept_mapping(specific, use_llm=use_llm) if build_concept_mapping else {}
         structure = (
-            materialize_structure(specific, mapping, self.paths.source_dir)
+            materialize_structure(specific, mapping, self.paths.source_dir, main_tex=main_tex)
             if materialize_structure
             else {"standard": {}, "concept_map": mapping, "paper_specific": specific, "extra": {}}
         )
