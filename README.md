@@ -4,16 +4,17 @@
 [![Python 3.7+](https://img.shields.io/badge/python-3.7+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-**EasyArxiv** 是一个简单易用的 ArXiv 论文翻译和处理工具，可以从 ArXiv ID 开始，自动完成下载、翻译、编译的全流程，生成中文 PDF 文档。
+**EasyArxiv** 是一个面向论文全流程的工具集：以 arXiv ID 为入口，下载源码与原始 PDF，缓存与管理工作区，支持翻译、编译、结构化解析（可选 LLM）、以及将整篇论文转换为 Markdown。
 
 ## ✨ 主要功能
 
-- 🔽 **自动下载**: 从 ArXiv ID 自动下载论文源码
-- 🌐 **智能翻译**: 使用 AI 翻译 LaTeX 文件为中文，保持格式和专业术语
-- 📝 **中文支持**: 自动添加 CJK 中文支持
-- 📄 **PDF 生成**: 编译生成高质量的中文 PDF 文档
-- 🔄 **完整流水线**: 一键完成所有处理步骤
-- ⚡ **并发处理**: 支持多线程并发翻译
+- 下载与缓存：基于 `EasyArxivPaper` 自动下载源码与原始 PDF，并缓存于工作区
+- 主文件发现：启发式定位 `main.tex`
+- 翻译：翻译 `.tex` 并保留 LaTeX 结构，自动注入 CJK 支持，编译中文 PDF
+- 简单结构化：从 arXiv API 与源码启发式抽取题目、摘要、作者等
+- 精细结构化（可选 LLM）：用大模型抽取“自有概念”并映射至固定概念集（title/abstract/introduction/...），无法映射的保留在 `extra`
+- TeX → Markdown：将单个 `.tex` 或整篇（递归解析 `\input`/`\include`）转换为 Markdown 合并输出
+- CLI 流水线：兼容原有“下载→翻译→编译中文 PDF”的一键流程
 
 ## 🚀 快速开始
 
@@ -23,17 +24,17 @@
 pip install easyarxiv
 ```
 
-### 命令行使用
+### 命令行使用（兼容旧流程）
 
 ```bash
-# 最简单的使用 - 只需要 ArXiv ID
+# 最简单的使用 - 只需要 ArXiv ID（翻译并编译中文 PDF）
 easyarxiv 2308.02324
 
 # 指定输出PDF名称
 easyarxiv 2308.02324 --output paper.pdf
 
-# 指定并发数和输出目录
-easyarxiv 2308.02324 --workers 8 --output-dir ./translated
+# 指定并发数与输出根目录
+easyarxiv 2308.02324 --workers 8 --download-dir ./outputs
 
 # 查看所有选项
 easyarxiv --help
@@ -41,26 +42,45 @@ easyarxiv --help
 
 ### Python API 使用
 
+- 高阶对象：`EasyArxivPaper`
+
 ```python
-from easyarxiv import ArxivPipeline
+from easyarxiv.paper import EasyArxivPaper
 
-# 创建流水线实例
-pipeline = ArxivPipeline(workers=8)
+paper = EasyArxivPaper(arxiv_id="2308.02324", cache_dir="./outputs")
 
-# 处理论文
-result = pipeline.process("2308.02324")
+# 1) 下载与缓存：源码 + 原始PDF
+paper.ensure_assets()
+print("original:", paper.get_original_pdf())
 
-if result['success']:
-    print(f"生成的PDF: {result['pdf_path']}")
-else:
-    print(f"处理失败: {result['error']}")
+# 2) 简单结构化：arXiv API + 源码启发式
+meta = paper.get_metadata_simple()
+
+# 3) TeX→Markdown：单文件或整篇（递归 \input/\include 合并）
+md_all = paper.to_markdown()
+
+# 4) 精细结构化：LLM 抽取自有概念 + 映射固定概念
+structure = paper.parse_structure_fine(use_llm=True)
+
+# 5) 中文 PDF（可选）
+pdf_cn = paper.get_translated_pdf()
+```
+
+- 兼容旧流程：`EasyArxivProcessor`
+
+```python
+from easyarxiv import EasyArxivProcessor
+
+processor = EasyArxivProcessor()
+result = processor.process_arxiv("2308.02324")
+print(result["pdf_path"])  # 中文PDF
 ```
 
 ## 📦 安装要求
 
 - Python 3.7+
-- pdflatex (用于编译 PDF)
-- 网络连接 (用于下载 ArXiv 论文)
+- pdflatex（或 xelatex，推荐）
+- 网络连接（用于下载 arXiv 论文）
 
 ### 系统依赖
 
@@ -87,73 +107,56 @@ easyarxiv 2308.02324
 ```
 
 这会：
-1. 下载论文源码到 `./downloads/2308.02324/`
-2. 翻译 LaTeX 文件到 `./2308.02324_translated/`
-3. 添加中文支持
-4. 编译生成 `2308.02324.pdf`
+1. 下载论文源码到 `./outputs/2308.02324/source/`
+2. 翻译 LaTeX 文件到 `./outputs/2308.02324/source_cn/`
+3. 自动注入 CJK/xeCJK 支持并编译
+4. 输出中文 PDF 至 `./outputs/2308.02324/2308.02324_cn.pdf`（或 `artifacts/`）
 
 ### 2. 自定义配置
 
 ```bash
 easyarxiv 2308.02324 \
   --output "我的论文.pdf" \
-  --download-dir ./papers \
-  --output-dir ./chinese_papers \
+  --download-dir ./outputs \
   --workers 4 \
   --keep-source \
   --no-cleanup
 ```
 
-### 3. Python API 高级使用
+### 3. 评估与分析（示例脚本）
 
-```python
-from easyarxiv import ArxivPipeline, LocalPipeline
+提供脚本 `examples/evaluate_ids.py` 用于批量评估结构化命中率与 Markdown 覆盖比例。
 
-# ArXiv 流水线
-arxiv_pipeline = ArxivPipeline(
-    download_dir="./papers",
-    workers=8,
-    keep_source=True,
-    cleanup=False
-)
-
-result = arxiv_pipeline.process(
-    arxiv_id="2308.02324",
-    output_pdf="translated_paper.pdf",
-    output_dir="./translated"
-)
-
-# 本地文件流水线
-local_pipeline = LocalPipeline(workers=4)
-result = local_pipeline.process(
-    input_dir="./my_paper",
-    output_pdf="my_translated_paper.pdf"
-)
+```bash
+python examples/evaluate_ids.py 2505.09738 2501.05032 2506.09968 2503.10696 2505.15656 --cache_dir ./outputs
+# 关闭 LLM：
+python examples/evaluate_ids.py 2505.09738 ... --cache_dir ./outputs --no-llm
 ```
 
 ## ⚙️ 配置选项
 
-### 命令行参数
+### 命令行参数（简表）
 
 | 参数 | 说明 | 默认值 |
 |------|------|--------|
 | `arxiv_id` | ArXiv 论文ID | 必需 |
-| `--output, -o` | 输出PDF文件名 | `{arxiv_id}.pdf` |
-| `--download-dir` | 下载目录 | `./downloads` |
-| `--output-dir, -d` | 翻译输出目录 | `{arxiv_id}_translated` |
-| `--workers, -w` | 并发线程数 | 16 |
+| `-o, --output` | 输出 PDF 文件名 | `{arxiv_id}_cn.pdf` |
+| `-d, --download-dir` | 输出/缓存根目录 | `./outputs` |
+| `-w, --workers` | 并发线程数 | 16 |
 | `--no-cleanup` | 不清理临时文件 | False |
 | `--keep-source` | 保留源码目录 | False |
-| `--force, -f` | 强制处理 | False |
 
 ### 环境变量
 
 ```bash
-# OpenAI API 密钥（用于翻译）
+# OpenAI（翻译器，可选）
 export OPENAI_API_KEY="your-api-key"
+export OPENAI_BASE_URL="https://api.openai.com/v1"   # 可选
+export OPENAI_MODEL="gpt-4o-mini"                    # 可选
 
-# OpenAI API 基础URL（可选）
-export OPENAI_BASE_URL="https://api.openai.com/v1"
+# agi_utils（结构化解析用大模型，可选）
+export AGI_UTILS_API_KEY="..."                        # 如果你的 query_v2 需要
+export AGI_UTILS_MODEL="..."                          # 可选
 ```
 
 ## 🔧 高级功能
@@ -161,39 +164,39 @@ export OPENAI_BASE_URL="https://api.openai.com/v1"
 ### 1. 分步处理
 
 ```python
-from easyarxiv import download_paper_source, translate_directory, compile_pdf_document
+from easyarxiv import download_paper, translate_directory, compile_pdf
+from easyarxiv.utils import find_main_tex_file, add_cjk_support
 
-# 步骤1: 下载
-download_info = download_paper_source("2308.02324")
-
-# 步骤2: 翻译
-translate_directory(download_info['src_path'], "./translated")
-
-# 步骤3: 编译
-compile_pdf_document("./translated/main.tex", "paper.pdf")
+src_dir = download_paper("2308.02324")
+from pathlib import Path
+paper_root = Path("./outputs/2308.02324")
+dst_dir = paper_root / "source_cn"
+translate_directory(src_dir, dst_dir)
+main_tex = find_main_tex_file(dst_dir)
+add_cjk_support(main_tex)
+pdf_path = compile_pdf(main_tex, "2308.02324_cn.pdf")
 ```
 
 ### 2. 本地文件处理
 
 ```bash
-# 使用专门的本地文件命令
-easyarxiv-translate ./my_paper --output-dir ./translated
-easyarxiv-compile ./translated/main.tex --output paper.pdf
+# 使用 CLI 处理本地 LaTeX 项目（见 --local 选项）
+easyarxiv --local ./my_paper -o my_translated_paper.pdf
 ```
 
 ## 🐛 故障排除
 
 ### 常见问题
 
-1. **编译失败**: 确保安装了完整的 LaTeX 发行版
-2. **翻译失败**: 检查 OpenAI API 密钥是否正确设置
-3. **下载失败**: 检查网络连接和 ArXiv ID 是否正确
+1. **编译失败**: 确保安装了完整的 LaTeX 发行版；优先使用 `xelatex` 更好地支持中文
+2. **翻译失败**: 检查 OpenAI API 配置；没有配置时会回退为“直传”
+3. **下载失败**: 检查网络与 ArXiv ID；多次重试可能需要清理缓存
 
 ### 调试模式
 
 ```bash
 # 保留所有临时文件以便调试
-easyarxiv 2308.02324 --keep-source --no-cleanup --force
+easyarxiv 2308.02324 --keep-source --no-cleanup
 ```
 
 ## 🤝 贡献
@@ -218,5 +221,5 @@ easyarxiv 2308.02324 --keep-source --no-cleanup --force
 
 ---
 
-**EasyArxiv** - 让学术论文翻译变得简单！
+**EasyArxiv** - 让学术论文翻译与结构化处理更简单！
 
