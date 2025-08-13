@@ -24,17 +24,24 @@
 pip install easyarxiv
 ```
 
-### 命令行使用（兼容旧流程）
+### 命令行使用（子命令式）
 
 ```bash
-# 最简单的使用 - 只需要 ArXiv ID（翻译并编译中文 PDF）
-easyarxiv 2308.02324
+# 下载并缓存源与原始PDF
+easyarxiv ensure_assets 2308.02324 -d ./outputs
 
-# 指定输出PDF名称
-easyarxiv 2308.02324 --output paper.pdf
+# 获取原始PDF路径
+easyarxiv original_pdf 2308.02324
 
-# 指定并发数与输出根目录
-easyarxiv 2308.02324 --workers 8 --download-dir ./outputs
+# 翻译为中文并编译PDF
+easyarxiv translate_to_cn 2308.02324 -o paper_cn.pdf
+
+# 整篇转换为Markdown（递归 \input/\include）
+easyarxiv to_markdown 2308.02324 --out merged.md
+
+# 结构化解析（默认启用LLM，可用 --no-llm 关闭）
+easyarxiv parse_structure 2308.02324
+easyarxiv parse_structure 2308.02324 --no-llm
 
 # 查看所有选项
 easyarxiv --help

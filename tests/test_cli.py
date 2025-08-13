@@ -1,16 +1,15 @@
 """
-测试cli模块的功能
+测试新子命令式 CLI（基于 EasyArxivPaper）
 """
 
 import pytest
 import sys
 import logging
-from unittest.mock import Mock, patch, MagicMock
+from unittest.mock import Mock, patch
 from io import StringIO
 
 from easyarxiv.cli import (
     create_parser,
-    validate_args,
     setup_config,
     main
 )
@@ -24,53 +23,59 @@ class TestCreateParser:
         """测试基本解析器创建"""
         parser = create_parser()
         assert parser.prog == "easyarxiv"
-        assert "极简ArXiv论文翻译工具" in parser.description
+        assert "下载/翻译/结构化/Markdown 工具" in parser.description
     
     def test_parser_help_content(self):
         """测试解析器帮助内容"""
         parser = create_parser()
         help_text = parser.format_help()
         
-        # 检查重要的帮助信息
-        assert "arxiv_id" in help_text
-        assert "--local" in help_text
-        assert "--output" in help_text
+        # 检查重要的帮助信息与子命令
+        assert "ensure_assets" in help_text
+        assert "original_pdf" in help_text
+        assert "translate_to_cn" in help_text
+        assert "to_markdown" in help_text
+        assert "parse_structure" in help_text
         assert "--workers" in help_text
         assert "--verbose" in help_text
         assert "使用示例" in help_text
     
-    def test_parser_arxiv_id_argument(self):
-        """测试arxiv_id参数解析"""
+    def test_parser_subcommands(self):
+        """测试子命令解析"""
         parser = create_parser()
-        
-        # 测试有效的arxiv_id
-        args = parser.parse_args(["2308.02324"])
-        assert args.arxiv_id == "2308.02324"
-        assert args.local is None
+        args = parser.parse_args(["ensure_assets", "2308.02324"])
+        assert args.command == "ensure_assets" and args.arxiv_id == "2308.02324"
+        args = parser.parse_args(["original_pdf", "2308.02324"])
+        assert args.command == "original_pdf"
+        args = parser.parse_args(["translate_to_cn", "2308.02324", "-o", "x.pdf"])
+        assert args.command == "translate_to_cn" and args.output == "x.pdf"
+        args = parser.parse_args(["to_markdown", "2308.02324", "--out", "m.md"])
+        assert args.command == "to_markdown" and args.out == "m.md"
+        args = parser.parse_args(["parse_structure", "2308.02324", "--no-llm"])
+        assert args.command == "parse_structure" and args.no_llm is True
     
     def test_parser_local_argument(self):
         """测试--local参数解析"""
         parser = create_parser()
-        
-        # 测试本地目录参数
-        args = parser.parse_args(["--local", "./paper_dir"])
-        assert args.local == "./paper_dir"
-        assert args.arxiv_id is None
+        # 新 CLI 不再支持 --local，应报错
+        with pytest.raises(SystemExit):
+            parser.parse_args(["--local", "./paper_dir"])
     
     def test_parser_optional_arguments(self):
         """测试可选参数解析"""
         parser = create_parser()
         
         args = parser.parse_args([
-            "2308.02324",
-            "--output", "custom.pdf",
             "--workers", "8",
             "--download-dir", "./custom_outputs",
             "--verbose",
             "--no-cleanup",
-            "--keep-source"
+            "--keep-source",
+            "translate_to_cn", "2308.02324",
+            "--output", "custom.pdf",
         ])
         
+        assert args.command == "translate_to_cn"
         assert args.arxiv_id == "2308.02324"
         assert args.output == "custom.pdf"
         assert args.workers == 8
@@ -82,53 +87,13 @@ class TestCreateParser:
     def test_parser_default_values(self):
         """测试默认值"""
         parser = create_parser()
-        args = parser.parse_args(["2308.02324"])
-        
+        args = parser.parse_args(["translate_to_cn", "2308.02324"])
+
         assert args.workers == 16
         assert args.download_dir == "./outputs"
         assert args.verbose == False
         assert args.no_cleanup == False
         assert args.keep_source == False
-
-
-class TestValidateArgs:
-    """测试参数验证"""
-    
-    def test_validate_args_with_arxiv_id(self):
-        """测试有效的arxiv_id参数"""
-        args = Mock()
-        args.arxiv_id = "2308.02324"
-        args.local = None
-        
-        # 不应该抛出异常
-        validate_args(args)
-    
-    def test_validate_args_with_local(self):
-        """测试有效的local参数"""
-        args = Mock()
-        args.arxiv_id = None
-        args.local = "./paper_dir"
-        
-        # 不应该抛出异常
-        validate_args(args)
-    
-    def test_validate_args_no_input(self):
-        """测试没有输入参数"""
-        args = Mock()
-        args.arxiv_id = None
-        args.local = None
-        
-        with pytest.raises(ValueError, match="必须提供ArXiv ID或本地目录路径"):
-            validate_args(args)
-    
-    def test_validate_args_both_inputs(self):
-        """测试同时提供两种输入"""
-        args = Mock()
-        args.arxiv_id = "2308.02324"
-        args.local = "./paper_dir"
-        
-        with pytest.raises(ValueError, match="不能同时提供ArXiv ID和本地目录路径"):
-            validate_args(args)
 
 
 class TestSetupConfig:
@@ -160,7 +125,8 @@ class TestSetupConfig:
         # 恢复配置
         from easyarxiv.config import update_config
         update_config(workers=original_workers)
-    
+
+
     def test_setup_config_verbose(self):
         """测试详细模式配置"""
         args = Mock()
@@ -195,126 +161,67 @@ class TestSetupConfig:
 
 
 class TestMainFunction:
-    """测试主函数"""
+    """测试主函数（子命令）"""
     
-    @patch('easyarxiv.cli.EasyArxivProcessor')
+    @patch('easyarxiv.cli.EasyArxivPaper')
     @patch('easyarxiv.cli.setup_logging')
-    def test_main_arxiv_success(self, mock_setup_logging, mock_processor_class):
-        """测试成功处理ArXiv论文"""
-        # 模拟处理器
-        mock_processor = Mock()
-        mock_processor.process_arxiv.return_value = {
-            'success': True,
-            'pdf_path': '/fake/output.pdf'
-        }
-        mock_processor_class.return_value = mock_processor
-        
-        # 模拟命令行参数
-        test_args = ["easyarxiv", "2308.02324", "--output", "test.pdf"]
-        
+    def test_main_ensure_assets(self, mock_setup_logging, mock_paper_class):
+        mock_paper = Mock()
+        mock_paper.ensure_assets.return_value = None
+        mock_paper_class.return_value = mock_paper
+        test_args = ["easyarxiv", "ensure_assets", "2308.02324"]
         with patch.object(sys, 'argv', test_args):
             result = main()
-        
         assert result == 0
-        mock_processor.process_arxiv.assert_called_once_with("2308.02324", "test.pdf")
+        mock_paper.ensure_assets.assert_called_once()
         mock_setup_logging.assert_called_once()
     
-    @patch('easyarxiv.cli.EasyArxivProcessor')
-    @patch('easyarxiv.cli.setup_logging')
-    def test_main_local_success(self, mock_setup_logging, mock_processor_class):
-        """测试成功处理本地目录"""
-        # 模拟处理器
-        mock_processor = Mock()
-        mock_processor.process_local.return_value = {
-            'success': True,
-            'pdf_path': '/fake/local.pdf'
-        }
-        mock_processor_class.return_value = mock_processor
-        
-        # 模拟命令行参数
-        test_args = ["easyarxiv", "--local", "./paper_dir"]
-        
+    @patch('easyarxiv.cli.EasyArxivPaper')
+    def test_main_original_pdf(self, mock_paper_class):
+        mock_paper = Mock()
+        mock_paper.get_original_pdf.return_value = "/fake/original.pdf"
+        mock_paper_class.return_value = mock_paper
+        test_args = ["easyarxiv", "original_pdf", "2308.02324"]
         with patch.object(sys, 'argv', test_args):
             result = main()
-        
         assert result == 0
-        mock_processor.process_local.assert_called_once_with("./paper_dir", None)
+        mock_paper.get_original_pdf.assert_called_once()
     
-    @patch('easyarxiv.cli.EasyArxivProcessor')
-    def test_main_processing_failure(self, mock_processor_class):
-        """测试处理失败"""
-        # 模拟处理器返回失败
-        mock_processor = Mock()
-        mock_processor.process_arxiv.return_value = {
-            'success': False,
-            'error': 'Test processing error'
-        }
-        mock_processor_class.return_value = mock_processor
-        
-        test_args = ["easyarxiv", "invalid_id"]
-        
+    @patch('easyarxiv.cli.EasyArxivPaper')
+    def test_main_translate_to_cn(self, mock_paper_class, tmp_path):
+        mock_paper = Mock()
+        mock_paper.get_translated_pdf.return_value = str(tmp_path / "gen.pdf")
+        (tmp_path / "gen.pdf").write_text("pdf")
+        mock_paper_class.return_value = mock_paper
+        test_args = ["easyarxiv", "-d", str(tmp_path), "translate_to_cn", "2308.02324", "-o", "out.pdf"]
         with patch.object(sys, 'argv', test_args):
             result = main()
-        
-        assert result == 1
+        assert result == 0
+        mock_paper.get_translated_pdf.assert_called_once()
+        assert (tmp_path / "2308.02324" / "out.pdf").exists()
     
-    def test_main_invalid_arguments(self):
-        """测试无效参数"""
-        # 没有提供任何参数
-        test_args = ["easyarxiv"]
-        
+    @patch('easyarxiv.cli.EasyArxivPaper')
+    def test_main_to_markdown(self, mock_paper_class, tmp_path):
+        mock_paper = Mock()
+        mock_paper.to_markdown.return_value = str(tmp_path / "m.md")
+        (tmp_path / "m.md").write_text("md")
+        mock_paper_class.return_value = mock_paper
+        test_args = ["easyarxiv", "to_markdown", "2308.02324", "--out", str(tmp_path / "out.md")]
         with patch.object(sys, 'argv', test_args):
             result = main()
-        
-        assert result == 1
+        assert result == 0
+        mock_paper.to_markdown.assert_called_once()
     
-    def test_main_keyboard_interrupt(self):
-        """测试用户中断"""
-        test_args = ["easyarxiv", "2308.02324"]
-        
-        with patch('easyarxiv.cli.validate_args', side_effect=KeyboardInterrupt()):
-            with patch.object(sys, 'argv', test_args):
-                result = main()
-        
-        assert result == 1
-    
-    @patch('easyarxiv.cli.EasyArxivProcessor')
-    def test_main_easyarxiv_error(self, mock_processor_class):
-        """测试EasyArxiv相关错误"""
-        mock_processor_class.side_effect = EasyArxivError("Test EasyArxiv error")
-        
-        test_args = ["easyarxiv", "2308.02324"]
-        
+    @patch('easyarxiv.cli.EasyArxivPaper')
+    def test_main_parse_structure(self, mock_paper_class):
+        mock_paper = Mock()
+        mock_paper.parse_structure_fine.return_value = {"standard": {"title": "x"}}
+        mock_paper_class.return_value = mock_paper
+        test_args = ["easyarxiv", "parse_structure", "2308.02324", "--no-llm"]
         with patch.object(sys, 'argv', test_args):
             result = main()
-        
-        assert result == 1
-    
-    @patch('easyarxiv.cli.EasyArxivProcessor')
-    def test_main_unexpected_error(self, mock_processor_class):
-        """测试意外错误"""
-        mock_processor_class.side_effect = RuntimeError("Unexpected error")
-        
-        test_args = ["easyarxiv", "2308.02324"]
-        
-        with patch.object(sys, 'argv', test_args):
-            result = main()
-        
-        assert result == 1
-    
-    @patch('easyarxiv.cli.EasyArxivProcessor')
-    def test_main_verbose_error_output(self, mock_processor_class):
-        """测试详细错误输出"""
-        mock_processor_class.side_effect = RuntimeError("Test error")
-        
-        test_args = ["easyarxiv", "2308.02324", "--verbose"]
-        
-        with patch.object(sys, 'argv', test_args):
-            with patch('traceback.print_exc') as mock_traceback:
-                result = main()
-        
-        assert result == 1
-        mock_traceback.assert_called_once()
+        assert result == 0
+        mock_paper.parse_structure_fine.assert_called_once_with(use_llm=False)
 
 
 class TestCLIIntegration:
@@ -324,12 +231,11 @@ class TestCLIIntegration:
         """测试CLI配置集成"""
         from easyarxiv.config import get_config
         
-        test_args = ["easyarxiv", "2308.02324", "--workers", "4", "--verbose"]
+        test_args = ["easyarxiv", "--workers", "4", "--verbose", "ensure_assets", "2308.02324"]
         
-        with patch('easyarxiv.cli.EasyArxivProcessor') as mock_processor_class:
-            mock_processor = Mock()
-            mock_processor.process_arxiv.return_value = {'success': True, 'pdf_path': '/fake.pdf'}
-            mock_processor_class.return_value = mock_processor
+        with patch('easyarxiv.cli.EasyArxivPaper') as mock_paper_class:
+            mock_paper = Mock()
+            mock_paper_class.return_value = mock_paper
             
             with patch.object(sys, 'argv', test_args):
                 main()
@@ -339,17 +245,14 @@ class TestCLIIntegration:
         assert config.workers == 4
         assert config.log_level == logging.DEBUG
     
-    @patch('easyarxiv.cli.EasyArxivProcessor')
-    def test_cli_output_capture(self, mock_processor_class):
-        """测试CLI输出捕获"""
-        mock_processor = Mock()
-        mock_processor.process_arxiv.return_value = {
-            'success': True,
-            'pdf_path': '/test/output.pdf'
-        }
-        mock_processor_class.return_value = mock_processor
+    @patch('easyarxiv.cli.EasyArxivPaper')
+    def test_cli_output_capture(self, mock_paper_class):
+        """测试CLI输出捕获（original_pdf 路径打印）"""
+        mock_paper = Mock()
+        mock_paper.get_original_pdf.return_value = "/test/output.pdf"
+        mock_paper_class.return_value = mock_paper
         
-        test_args = ["easyarxiv", "2308.02324"]
+        test_args = ["easyarxiv", "original_pdf", "2308.02324"]
         
         # 捕获stdout
         with patch.object(sys, 'argv', test_args):
@@ -357,55 +260,18 @@ class TestCLIIntegration:
                 result = main()
         
         assert result == 0
-        # 验证成功消息被打印
-        mock_print.assert_called()
-        call_args = [call[0][0] for call in mock_print.call_args_list]
-        success_calls = [arg for arg in call_args if "处理完成" in arg and "PDF文件" in arg]
-        assert len(success_calls) > 0
+        mock_print.assert_any_call("/test/output.pdf")
 
 
 class TestCLIEdgeCases:
     """测试CLI边界情况"""
     
-    def test_empty_arxiv_id(self):
-        """测试空ArXiv ID"""
-        test_args = ["easyarxiv", ""]
-        
+    def test_missing_arxiv_id(self):
+        """测试缺少 ID时出错"""
+        test_args = ["easyarxiv", "ensure_assets"]
         with patch.object(sys, 'argv', test_args):
-            result = main()
-        
-        assert result == 1
-    
-    def test_very_long_arguments(self):
-        """测试非常长的参数"""
-        long_path = "a" * 1000
-        test_args = ["easyarxiv", "--local", long_path]
-        
-        with patch.object(sys, 'argv', test_args):
-            with patch('easyarxiv.cli.EasyArxivProcessor') as mock_processor_class:
-                mock_processor = Mock()
-                mock_processor.process_local.return_value = {'success': True, 'pdf_path': '/fake.pdf'}
-                mock_processor_class.return_value = mock_processor
-                
-                result = main()
-        
-        assert result == 0
-        mock_processor_class.return_value.process_local.assert_called_once_with(long_path, None)
-    
-    def test_special_characters_in_paths(self):
-        """测试路径中的特殊字符"""
-        special_path = "./测试目录/paper with spaces & symbols!"
-        test_args = ["easyarxiv", "--local", special_path]
-        
-        with patch.object(sys, 'argv', test_args):
-            with patch('easyarxiv.cli.EasyArxivProcessor') as mock_processor_class:
-                mock_processor = Mock()
-                mock_processor.process_local.return_value = {'success': True, 'pdf_path': '/fake.pdf'}
-                mock_processor_class.return_value = mock_processor
-                
-                result = main()
-        
-        assert result == 0
+            with pytest.raises(SystemExit):
+                main()
 
 
 if __name__ == "__main__":
