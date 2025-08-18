@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 try:
     from openai import OpenAI  # type: ignore
     _OPENAI_AVAILABLE = True
-except Exception:
+except ImportError:
     OpenAI = None  # type: ignore
     _OPENAI_AVAILABLE = False
 
@@ -23,7 +23,7 @@ except Exception:
 try:
     from agi_utils import query_v2  # type: ignore
     _AGI_AVAILABLE = True
-except Exception:  # noqa: BLE001 - 兼容多种导入失败场景
+except ImportError:  # noqa: BLE001 - 兼容多种导入失败场景
     query_v2 = None  # type: ignore
     _AGI_AVAILABLE = False
 
@@ -248,4 +248,5 @@ def translate_text(tex_content: str) -> str:
     """
     translator = LatexTranslator()
     return translator.translate_content(tex_content)
+
 

@@ -36,9 +36,8 @@ keywords = [
 ]
 dependencies = [
     "requests>=2.25.0",
-    "openai>=1.0.0",
 ]
-requires-python = ">=3.7"
+requires-python = ">=3.9"
 
 [project.optional-dependencies]
 dev = [
@@ -50,6 +49,9 @@ dev = [
     "build>=0.7.0",
     "twine>=3.4.0",
 ]
+llm = [
+    "openai>=1.0.0",
+]
 
 [project.urls]
 Homepage = "https://github.com/easyarxiv/easyarxiv"
@@ -59,9 +61,6 @@ Repository = "https://github.com/easyarxiv/easyarxiv"
 
 [project.scripts]
 easyarxiv = "easyarxiv.cli:main"
-easyarxiv-download = "easyarxiv.cli:download_main"
-easyarxiv-translate = "easyarxiv.cli:translate_main"
-easyarxiv-compile = "easyarxiv.cli:compile_main"
 
 [tool.setuptools.packages.find]
 include = ["easyarxiv*"]
@@ -97,4 +96,5 @@ python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
 addopts = "-v --cov=easyarxiv --cov-report=term-missing"
+
 

@@ -91,10 +91,10 @@ class LatexCompiler:
         if aux_path.exists():
             try:
                 aux_text = aux_path.read_text(encoding='utf-8', errors='ignore')
-                # 常见标记：\citation, \bibdata, \bibstyle
                 if any(marker in aux_text for marker in ("\\citation", "\\bibdata", "\\bibstyle")):
                     need_bibtex = True
-            except Exception:
+            except OSError:
+                # 忽略读取失败，按无需 bibtex 处理
                 pass
 
         # 若使用 biblatex 优先 biber；否则尝试 bibtex
@@ -152,7 +152,7 @@ class LatexCompiler:
             shutil.move(str(pdf_path), str(target_pdf))
             logger.debug(f"PDF已重命名为: {target_pdf}")
             return target_pdf
-        except Exception as e:
+        except OSError as e:
             logger.warning(f"重命名PDF失败: {e}，保持原名: {pdf_path}")
             return pdf_path
 
@@ -171,4 +171,5 @@ def compile_pdf(tex_file: Path, output_name: Optional[str] = None) -> Path:
     """
     compiler = LatexCompiler()
     return compiler.compile(tex_file, output_name)
+
 

@@ -1,6 +1,5 @@
 # EasyArxiv 依赖包
 requests>=2.25.0
-openai>=1.0.0
 
 # 开发依赖（可选）
 pytest>=6.0.0
@@ -8,4 +7,5 @@ pytest-cov>=2.0.0
 black>=21.0.0
 flake8>=3.8.0
 mypy>=0.800
+
 

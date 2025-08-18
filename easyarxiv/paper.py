@@ -22,14 +22,14 @@ from .compiler import compile_pdf
 # Optional imports for new features (graceful fallback if missing)
 try:  # pragma: no cover - optional
     from .metadata import fetch_metadata, extract_from_source, merge_metadata
-except Exception:  # pragma: no cover
+except ImportError:  # pragma: no cover
     fetch_metadata = None  # type: ignore
     extract_from_source = None  # type: ignore
     merge_metadata = None  # type: ignore
 
 try:  # pragma: no cover - optional
     from .markdownify import tex_to_markdown as _tex_to_markdown
-except Exception:  # pragma: no cover
+except ImportError:  # pragma: no cover
     _tex_to_markdown = None  # type: ignore
 
 try:  # pragma: no cover - optional
@@ -39,7 +39,7 @@ try:  # pragma: no cover - optional
         materialize_structure,
         llm_fill_missing_standard,
     )
-except Exception:  # pragma: no cover
+except ImportError:  # pragma: no cover
     extract_paper_specific_concepts = None  # type: ignore
     build_concept_mapping = None  # type: ignore
     materialize_structure = None  # type: ignore
@@ -122,8 +122,8 @@ class EasyArxivPaper:
             artifacts_pdf = self.paths.artifacts_dir / output_name
             if Path(pdf_path) != artifacts_pdf:
                 artifacts_pdf.write_bytes(Path(pdf_path).read_bytes())
-        except Exception:
-            pass
+        except OSError as e:
+            logger.warning(f"复制到 artifacts 失败: {e}")
         return Path(pdf_path)
 
     # ------------------------------------------------------------------

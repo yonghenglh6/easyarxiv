@@ -51,7 +51,7 @@ def find_main_tex_file(directory: Path) -> Path:
             content = tex_file.read_text(encoding='utf-8')
             if '\\documentclass' in content:
                 documentclass_files.append(tex_file)
-        except Exception:
+        except (OSError, UnicodeDecodeError):
             continue
     
     # 如果只有一个包含documentclass的文件，直接返回
@@ -210,7 +210,7 @@ def cleanup_temp_files(directory: Path) -> None:
                 temp_file.unlink()
                 cleaned_count += 1
                 logger.debug(f"删除临时文件: {temp_file.name}")
-            except Exception as e:
+            except OSError as e:
                 logger.warning(f"删除 {temp_file.name} 失败: {e}")
     
     if cleaned_count > 0:
@@ -293,4 +293,19 @@ def has_chinese_characters(content: str) -> bool:
         if 0x4e00 <= ord(char) <= 0x9fff:
             return True
     return False
+
+
+def is_subpath(child: Path, parent: Path) -> bool:
+    """判断 child 是否位于 parent 之下（基于规范化路径，比对 path.parts）。
+
+    不依赖 try/except，相比通过 relative_to 捕获异常更轻量。
+    """
+    child_resolved = child.resolve()
+    parent_resolved = parent.resolve()
+    child_parts = child_resolved.parts
+    parent_parts = parent_resolved.parts
+    if len(child_parts) < len(parent_parts):
+        return False
+    return child_parts[: len(parent_parts)] == parent_parts
+
 

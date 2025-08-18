@@ -83,7 +83,7 @@ class ArxivDownloader:
                         f.write(chunk)
             logger.info(f"原始PDF已保存: {target_path}")
             return target_path
-        except Exception as e:  # noqa: BLE001
+        except (requests.RequestException, OSError) as e:  # noqa: BLE001
             raise DownloadError(f"下载原始PDF失败: {e}") from e
     
     def _download_source(self, arxiv_id: str) -> bytes:
@@ -119,8 +119,9 @@ class ArxivDownloader:
         # 解压tar.gz文件
         try:
             with tarfile.open(tar_path, 'r:gz') as tar:
-                tar.extractall(path=extract_dir)
-        except Exception as e:
+                # Python 3.12+ 推荐使用 filter，以避免目录穿越问题
+                tar.extractall(path=extract_dir, filter="data")
+        except (tarfile.TarError, OSError) as e:
             raise DownloadError(f"解压文件失败: {e}") from e
         finally:
             # 删除tar.gz文件（节省空间）
@@ -150,4 +151,5 @@ def download_paper(arxiv_id: str) -> Path:
 def download_pdf(arxiv_id: str, dest_path: Path | None = None) -> Path:
     downloader = ArxivDownloader()
     return downloader.download_pdf(arxiv_id, dest_path)
+
 

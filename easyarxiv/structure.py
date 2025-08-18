@@ -48,7 +48,7 @@ def extract_paper_specific_concepts(
                 "Task: extract paper-specific concept keys from the provided main.tex and file list. "
                 "Return JSON only (no code fences). "
                 "Keys should be concise (e.g., intro, introduction, related_work, method, experiments, results, discussion, conclusion, appendix, acknowledgements, references, title, authors, affiliations, abstract). "
-                "Values should be either a short inline string or a relative file path (e.g., sections/intro.tex). Prefer file paths for long sections."
+                "Values MUST be either a short inline string OR a file URI of the form file://<relative/tex/path> (e.g., file://sections/intro.tex). Prefer file URIs for long sections."
             )
             user = (
                 "Main.tex (truncated):\n" + preview + file_list_snippet + "\nOutput JSON mapping concept_name -> value."
@@ -71,6 +71,7 @@ def extract_paper_specific_concepts(
                         # Allow nested under 'paper_specific'
                         if 'paper_specific' in data and isinstance(data['paper_specific'], dict):
                             data = data['paper_specific']
+                        # Normalize values to strings
                         return {str(k): str(v) for k, v in data.items()}
                 except Exception:
                     continue
@@ -94,14 +95,20 @@ def extract_paper_specific_concepts(
                 path = inc if inc.lower().endswith(".tex") else inc + ".tex"
                 result[concept] = path
                 return
-    add_if_contains("intro", "introduction")
-    add_if_contains("related", "related_work")
-    add_if_contains("method", "method")
-    add_if_contains("approach", "method")
-    add_if_contains("experiment", "experiments")
-    add_if_contains("result", "results")
-    add_if_contains("conclusion", "conclusion")
-    add_if_contains("appendix", "appendix")
+    def add_uri(keyword: str, concept: str):
+        for inc in includes:
+            if keyword in inc.lower():
+                path = inc if inc.lower().endswith(".tex") else inc + ".tex"
+                result[concept] = f"file://{path}"
+                return
+    add_uri("intro", "introduction")
+    add_uri("related", "related_work")
+    add_uri("method", "method")
+    add_uri("approach", "method")
+    add_uri("experiment", "experiments")
+    add_uri("result", "results")
+    add_uri("conclusion", "conclusion")
+    add_uri("appendix", "appendix")
 
     return result
 
@@ -279,14 +286,29 @@ def materialize_structure(
         except Exception:
             main_text = None
 
-    def _read_tex_file(rel_or_abs: str) -> str:
-        p = (root_dir / rel_or_abs) if not rel_or_abs.startswith("/") else Path(rel_or_abs)
+
+    def _resolve_path_from_value(value: str) -> Optional[Path]:
+        # Support file:// scheme, relative paths, and absolute paths
+        v = value.strip()
+        if v.startswith("file://"):
+            path_str = v[len("file://"):]
+        else:
+            path_str = v
+        p = Path(path_str)
+        if not p.is_absolute():
+            p = root_dir / p
         if p.suffix != ".tex":
             p = p.with_suffix(".tex")
+        return p
+
+    def _read_tex_file_value(value: str) -> str:
         try:
-            return p.read_text(encoding="utf-8", errors="ignore")
+            p = _resolve_path_from_value(value)
+            if p and p.exists():
+                return p.read_text(encoding="utf-8", errors="ignore")
         except Exception:
-            return rel_or_abs
+            pass
+        return value
 
     def _extract_inline_for_key(std_key: str) -> Optional[str]:
         if not main_text:
@@ -296,7 +318,6 @@ def materialize_structure(
             m = re.search(r"\\title\{([\s\S]*?)\}", main_text)
             return m.group(1).strip() if m else None
         if std_key == "authors":
-            # Collect author names from \author{...} replacing \and with commas
             m = re.search(r"\\author\{([\s\S]*?)\}", main_text)
             if m:
                 block = m.group(1)
@@ -335,12 +356,91 @@ def materialize_structure(
                 return None
         return None
 
+    def _split_sections(file_text: str) -> list[tuple[str, str]]:
+        """Split file text into list of (title_lower, content)."""
+        import re
+        parts: list[tuple[str, str]] = []
+        # find all section titles with indices
+        matches = list(re.finditer(r"\\section\*?\{([^}]*)\}", file_text, flags=re.IGNORECASE))
+        if not matches:
+            return parts
+        for i, m in enumerate(matches):
+            title = (m.group(1) or "").strip().lower()
+            start = m.end()
+            end = matches[i+1].start() if i+1 < len(matches) else len(file_text)
+            content = file_text[start:end].strip()
+            parts.append((title, content))
+        return parts
+
+    def _map_title_to_std(title_lower: str) -> Optional[str]:
+        t = title_lower
+        if any(k in t for k in ["intro", "introduction"]):
+            return "introduction"
+        if any(k in t for k in ["related", "background", "prior work", "literature"]):
+            return "related_work"
+        if any(k in t for k in ["method", "approach", "methodology", "model"]):
+            return "method"
+        if any(k in t for k in ["experiment", "experimental"]):
+            return "experiments"
+        if any(k in t for k in ["result", "evaluation", "performance"]):
+            return "results"
+        if "discussion" in t:
+            return "discussion"
+        if any(k in t for k in ["conclusion", "concluding", "summary"]):
+            return "conclusion"
+        if "acknowledg" in t:
+            return "acknowledgements"
+        if "reference" in t:
+            return "references"
+        return None
+
+    def _extract_section_from_file_content(std_key: str, file_text: str) -> Optional[str]:
+        # First, split into sections and map titles
+        sections = _split_sections(file_text)
+        if sections:
+            for title, content in sections:
+                mapped = _map_title_to_std(title)
+                if mapped == std_key:
+                    return content
+        # Fallback: direct keyword search windows for std_key
+        import re
+        keyword_map = {
+            "introduction": ["introduction", "intro"],
+            "related_work": ["related", "background", "literature", "prior work"],
+            "method": ["method", "approach", "methodology", "model"],
+            "experiments": ["Experiment", "Experimental"],
+            "results": ["result", "evaluation", "performance"],
+            "discussion": ["discussion"],
+            "conclusion": ["conclusion", "concluding", "summary"],
+            "acknowledgements": ["acknowledg"],
+            "references": ["references", "bibliography", "thebibliography"],
+        }
+        keys = keyword_map.get(std_key, [])
+        for kw in keys:
+            m = re.search(kw, file_text, flags=re.IGNORECASE)
+            if m:
+                # return a window of text around keyword to avoid full-file dump
+                start = max(0, m.start() - 200)
+                end = min(len(file_text), m.end() + 800)
+                return file_text[start:end].strip()
+        return None
+
+    sources: Dict[str, str] = {}
     for key, value in paper_specific.items():
         std_key = mapping.get(key)
         target = standard if std_key else extra
         out_key = std_key or key
         if value and (not value.strip().lower() == "inline"):
-            target[out_key] = _read_tex_file(value)
+            file_text = _read_tex_file_value(value)
+            # If this is a file content and key is a section, try to extract that section content from the file
+            if std_key in {"introduction","related_work","method","experiments","results","discussion","conclusion","acknowledgements","appendix"} and isinstance(file_text, str):
+                section_text = _extract_section_from_file_content(std_key, file_text)
+                target[out_key] = section_text if section_text else file_text
+            else:
+                target[out_key] = file_text
+            # Track source path if it's a file URI or looks like a path
+            if isinstance(value, str) and (value.startswith("file://") or value.endswith('.tex')):
+                sources[out_key] = value
         else:
             # Inline extraction for known keys
             inline_content = _extract_inline_for_key(out_key) if std_key else None
@@ -351,4 +451,5 @@ def materialize_structure(
         "concept_map": mapping,
         "paper_specific": paper_specific,
         "extra": extra,
+        "sources": sources,
     }

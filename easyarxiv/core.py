@@ -12,7 +12,7 @@ from .config import get_config
 from .downloader import download_paper
 from .translator import translate_directory
 from .compiler import compile_pdf
-from .utils import find_main_tex_file, add_cjk_support, cleanup_temp_files
+from .utils import find_main_tex_file, add_cjk_support, cleanup_temp_files, is_subpath
 from .exceptions import EasyArxivError
 
 
@@ -159,18 +159,10 @@ class EasyArxivProcessor:
         
         # 根据配置决定是否保留源码，仅删除我们控制下的下载目录
         if not self.config.keep_source and source_dir.exists():
-            # 对于测试或用户提供的临时目录，也允许删除（以当前工作目录为根的相对路径）
-            should_delete = False
-            try:
-                if source_dir.is_relative_to(self.config.base_output_dir) or source_dir.is_relative_to(self.config.download_dir):
-                    should_delete = True
-            except Exception:
-                base_str = str(self.config.base_output_dir.resolve())
-                down_str = str(self.config.download_dir.resolve())
-                src_str = str(source_dir.resolve())
-                if src_str.startswith(base_str) or src_str.startswith(down_str):
-                    should_delete = True
-            # 不再删除系统临时目录或当前工作目录下的任意路径，避免测试/用户目录被误删
+            should_delete = (
+                is_subpath(source_dir, self.config.base_output_dir)
+                or is_subpath(source_dir, self.config.download_dir)
+            )
             if should_delete:
                 logger.info(f"删除源码目录: {source_dir}")
                 shutil.rmtree(source_dir)
@@ -209,4 +201,5 @@ def process_local_directory(input_dir: Union[str, Path], output_pdf: Optional[st
     """
     processor = EasyArxivProcessor(**config)
     return processor.process_local(input_dir, output_pdf)
+
 
