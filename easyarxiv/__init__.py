@@ -40,10 +40,17 @@ __description__ = "极简 ArXiv 论文翻译和处理工具 - 模块化架构版
 from .core import EasyArxivProcessor, process_arxiv_paper, process_local_directory
 from .paper import EasyArxivPaper
 from .utils import setup_logging
+from .latex import (
+    LatexCompiler, compile_pdf,
+    LatexTranslator, DirectoryTranslator, translate_directory, translate_text,
+    tex_to_markdown,
+    extract_paper_specific_concepts, build_concept_mapping, materialize_structure, llm_fill_missing_standard,
+    essential_keys,
+    find_main_tex_file, add_cjk_support, cleanup_temp_files, should_translate_file, has_chinese_characters,
+)
 from .config import get_config, update_config
 from .downloader import download_paper
-from .translator import translate_text, translate_directory
-from .compiler import compile_pdf
+# 兼容导出（已在 easyarxiv.latex 暴露同名 API），保留旧路径以免破坏用户代码
 
 # 导入异常类
 from .exceptions import (
@@ -71,6 +78,12 @@ __all__ = [
     'translate_text',
     'translate_directory', 
     'compile_pdf',
+    'LatexCompiler',
+    'LatexTranslator',
+    'DirectoryTranslator',
+    'tex_to_markdown',
+    'extract_paper_specific_concepts','build_concept_mapping','materialize_structure','llm_fill_missing_standard','essential_keys',
+    'find_main_tex_file','add_cjk_support','cleanup_temp_files','should_translate_file','has_chinese_characters',
     
     # 异常类
     'EasyArxivError',
