@@ -211,14 +211,14 @@ class DirectoryTranslator:
             else:
                 logger.debug(f"复制文件: {src_path.name}")
                 shutil.copy2(src_path, dst_path)
-        except Exception as e:
+        except (OSError, Exception) as e:
             logger.error(f"处理文件 {src_path} 失败: {e}")
             # 如果翻译失败，至少复制原文件
             if need_translate:
                 try:
                     shutil.copy2(src_path, dst_path)
                     logger.info(f"翻译失败，已复制原文件: {src_path.name}")
-                except Exception as copy_error:
+                except (OSError, Exception) as copy_error:
                     logger.error(f"复制原文件也失败: {copy_error}")
             raise
 

@@ -36,7 +36,7 @@ def tex_to_markdown(tex_path: Path, root_dir: Optional[Path] = None, output_path
         # Read and enqueue first to keep local content before includes
         try:
             content = path.read_text(encoding="utf-8", errors="ignore")
-        except Exception:
+        except OSError:
             content = ""
         order.append(path)
         # Resolve includes
@@ -58,7 +58,7 @@ def tex_to_markdown(tex_path: Path, root_dir: Optional[Path] = None, output_path
     for p in order:
         try:
             text = p.read_text(encoding="utf-8", errors="ignore")
-        except Exception:
+        except OSError:
             text = ""
         parts.append(f"\n<!-- {p.name} -->\n\n```tex\n{text}\n```\n")
 

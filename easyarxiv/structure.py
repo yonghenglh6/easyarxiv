@@ -15,7 +15,7 @@ from typing import Dict, Any, List, Optional
 try:  # pragma: no cover - optional
     from agi_utils import query_v2  # type: ignore
     _AGI_AVAILABLE = True
-except Exception:  # pragma: no cover
+except ImportError:  # pragma: no cover
     query_v2 = None  # type: ignore
     _AGI_AVAILABLE = False
 
@@ -39,7 +39,7 @@ def extract_paper_specific_concepts(
                 candidates = [str(p.relative_to(rd)) for p in rd.rglob('*.tex')]
                 candidates = candidates[:80]
                 file_list_snippet = "\nFiles (relative):\n- " + "\n- ".join(candidates)
-            except Exception:
+            except OSError:
                 pass
             preview = text[:4000]
 
@@ -73,7 +73,7 @@ def extract_paper_specific_concepts(
                             data = data['paper_specific']
                         # Normalize values to strings
                         return {str(k): str(v) for k, v in data.items()}
-                except Exception:
+                except (json.JSONDecodeError, ValueError, TypeError):
                     continue
         except Exception:
             pass
@@ -143,7 +143,7 @@ def build_concept_mapping(paper_specific: Dict[str, str], use_llm: bool = True) 
             data = json.loads(candidate)
             if isinstance(data, dict):
                 return {str(k): str(v) for k, v in data.items() if str(v) in essential_keys}
-        except Exception:
+        except (ValueError, TypeError, Exception):
             pass
 
     # Heuristic fallback
@@ -196,12 +196,12 @@ def llm_fill_missing_standard(
     # Prepare context
     try:
         main_text = main_tex.read_text(encoding='utf-8', errors='ignore')[:4000]
-    except Exception:
+    except OSError:
         main_text = ''
     try:
         files = [str(p.relative_to(root_dir)) for p in root_dir.rglob('*.tex')]
         files = files[:120]
-    except Exception:
+    except OSError:
         files = []
 
     system = (
@@ -236,14 +236,14 @@ def llm_fill_missing_standard(
                         p = p.with_suffix('.tex')
                     try:
                         val = p.read_text(encoding='utf-8', errors='ignore')
-                    except Exception:
+                    except OSError:
                         val = v
                 std[k] = val
         return {
             **structure,
             'standard': std,
         }
-    except Exception:
+    except (ValueError, TypeError):
         return structure
 
 
@@ -283,7 +283,7 @@ def materialize_structure(
     if main_tex and main_tex.exists():
         try:
             main_text = main_tex.read_text(encoding="utf-8", errors="ignore")
-        except Exception:
+        except OSError:
             main_text = None
 
 
@@ -306,7 +306,7 @@ def materialize_structure(
             p = _resolve_path_from_value(value)
             if p and p.exists():
                 return p.read_text(encoding="utf-8", errors="ignore")
-        except Exception:
+        except OSError:
             pass
         return value
 
@@ -344,16 +344,13 @@ def materialize_structure(
         pat = section_map.get(std_key)
         if pat:
             # Capture content between this section and the next \section
-            try:
-                start_m = re.search(pat, main_text, flags=re.IGNORECASE)
-                if not start_m:
-                    return None
-                start = start_m.end()
-                next_m = re.search(r"\n\\section\*?\{", main_text[start:])
-                end = start + next_m.start() if next_m else len(main_text)
-                return main_text[start:end].strip()
-            except Exception:
+            start_m = re.search(pat, main_text, flags=re.IGNORECASE)
+            if not start_m:
                 return None
+            start = start_m.end()
+            next_m = re.search(r"\n\\section\*?\{", main_text[start:])
+            end = start + next_m.start() if next_m else len(main_text)
+            return main_text[start:end].strip()
         return None
 
     def _split_sections(file_text: str) -> list[tuple[str, str]]:

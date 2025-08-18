@@ -53,29 +53,28 @@ class EasyArxivProcessor:
         try:
             # 步骤1: 下载论文源码 -> outputs/<id>/source
             source_dir = download_paper(arxiv_id)
-            
+
             # 步骤2: 翻译论文 -> outputs/<id>/source_cn
             paper_root = get_config().base_output_dir / arxiv_id
             translated_dir = paper_root / 'source_cn'
             translate_directory(source_dir, translated_dir)
-            
+
             # 步骤3-5: 编译PDF
             target_pdf_name = output_pdf or f"{arxiv_id}_cn.pdf"
             pdf_path = self._compile_workflow(translated_dir, target_pdf_name)
-            
+
             # 步骤6: 清理
             self._cleanup_workflow(source_dir, translated_dir)
-            
+
             result = {
                 'success': True,
                 'arxiv_id': arxiv_id,
                 'pdf_path': str(pdf_path),
                 'translated_dir': str(translated_dir)
             }
-            
+
             logger.info(f"ArXiv论文 {arxiv_id} 处理完成")
             return result
-            
         except Exception as e:
             logger.error(f"处理ArXiv论文 {arxiv_id} 失败: {e}")
             return {
@@ -113,23 +112,22 @@ class EasyArxivProcessor:
             paper_root.mkdir(parents=True, exist_ok=True)
             translated_dir = paper_root / 'source_cn'
             translate_directory(input_path, translated_dir)
-            
+
             # 步骤2-4: 编译PDF
             pdf_path = self._compile_workflow(translated_dir, output_pdf or f"{input_path.name}_cn.pdf")
-            
+
             # 步骤5: 清理
             cleanup_temp_files(translated_dir)
-            
+
             result = {
                 'success': True,
                 'input_dir': str(input_path),
                 'pdf_path': str(pdf_path),
                 'translated_dir': str(translated_dir)
             }
-            
+
             logger.info(f"本地目录 {input_path} 处理完成")
             return result
-            
         except Exception as e:
             logger.error(f"处理本地目录 {input_path} 失败: {e}")
             return {

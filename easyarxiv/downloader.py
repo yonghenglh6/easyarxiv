@@ -43,14 +43,12 @@ class ArxivDownloader:
         try:
             # 下载tar.gz文件
             source_data = self._download_source(arxiv_id)
-            
             # 保存并解压
             extract_dir = self._extract_source(arxiv_id, source_data)
-            
             logger.info(f"论文源码已解压至 {extract_dir}")
             return extract_dir
-            
         except Exception as e:
+            # 向上抛更友好的 DownloadError，满足调用方与测试预期
             raise DownloadError(f"下载论文 {arxiv_id} 失败: {e}") from e
 
     # 新增：下载原始 PDF

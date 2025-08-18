@@ -49,8 +49,8 @@ class LatexCompiler:
             
             logger.info(f"PDF编译完成: {final_pdf}")
             return final_pdf
-            
         except Exception as e:
+            # 统一对外抛出 CompilationError，保留上下文
             raise CompilationError(f"编译 {tex_file.name} 失败: {e}") from e
     
     def _run_compilation(self, tex_file: Path) -> Path:
