@@ -15,9 +15,9 @@ from typing import Dict, Any
 
 from .config import get_config
 from .downloader import ArxivDownloader
-from .latex.tex import find_main_tex_file, add_cjk_support, cleanup_temp_files
-from .latex.translator import translate_directory
-from .latex.compiler import compile_pdf
+from .utils import find_main_tex_file, add_cjk_support, cleanup_temp_files
+from .translator import translate_directory
+from .compiler import compile_pdf
 
 # Optional imports for new features (graceful fallback if missing)
 try:  # pragma: no cover - optional
@@ -28,7 +28,7 @@ except ImportError:  # pragma: no cover
     merge_metadata = None  # type: ignore
 
 try:  # pragma: no cover - optional
-    from .latex.markdownify import tex_to_markdown as _tex_to_markdown
+    from .markdownify import tex_to_markdown as _tex_to_markdown
 except ImportError:  # pragma: no cover
     _tex_to_markdown = None  # type: ignore
 

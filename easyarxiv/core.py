@@ -10,10 +10,9 @@ from typing import Dict, Optional, Union
 
 from .config import get_config
 from .downloader import download_paper
-from .latex.translator import translate_directory
-from .latex.compiler import compile_pdf
-from .latex.tex import find_main_tex_file, add_cjk_support, cleanup_temp_files
-from .utils import is_subpath
+from .translator import translate_directory
+from .compiler import compile_pdf
+from .utils import find_main_tex_file, add_cjk_support, cleanup_temp_files, is_subpath
 from .exceptions import EasyArxivError
 
 
