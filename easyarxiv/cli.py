@@ -133,13 +133,16 @@ def main() -> int:
         print("\n用户中断")
         return 1
     except (ValueError, EasyArxivError) as e:
+        logging.getLogger('easyarxiv.cli').error(f"参数错误: {e}")
+        if args.verbose:
+            logging.exception("参数错误详情")
         print(f"❌ 参数错误: {e}")
         return 1
     except Exception as e:
-        print(f"❌ 程序出错: {e}")
+        logging.getLogger('easyarxiv.cli').error(f"程序出错: {e}")
         if args.verbose:
-            import traceback
-            traceback.print_exc()
+            logging.exception("异常堆栈")
+        print(f"❌ 程序出错: {e}")
         return 1
 
 
