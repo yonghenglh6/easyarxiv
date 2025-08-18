@@ -72,7 +72,7 @@ class ArxivDownloader:
 
             url = f"{self.pdf_base_url}/{arxiv_id}.pdf"
             logger.info(f"下载原始PDF: {url}")
-            resp = requests.get(url, stream=True)
+            resp = requests.get(url, stream=True, timeout=30)
             resp.raise_for_status()
 
             with open(target_path, "wb") as f:
