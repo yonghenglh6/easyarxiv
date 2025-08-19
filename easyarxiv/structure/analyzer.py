@@ -334,7 +334,7 @@ def materialize_structure(
         section_map = {
             "introduction": r"\\section\*?\{[^}]*intro[^}]*\}",
             "related_work": r"\\section\*?\{[^}]*related[^}]*\}",
-            "method": r"\\section\*?\{[^}]*(method|approach)[^}]*\}",
+            "method": r"\\section\*?\{[^}]*method|approach[^}]*\}",
             "experiments": r"\\section\*?\{[^}]*experiment[^}]*\}",
             "results": r"\\section\*?\{[^}]*result[^}]*\}",
             "discussion": r"\\section\*?\{[^}]*discussion[^}]*\}",

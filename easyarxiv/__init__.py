@@ -36,15 +36,18 @@ __author__ = "EasyArxiv Team"
 __email__ = "contact@easyarxiv.com"
 __description__ = "极简 ArXiv 论文翻译和处理工具 - 模块化架构版本"
 
-# 导入主要类和函数
-from .core import EasyArxivProcessor, process_arxiv_paper, process_local_directory
+# 导入主要类和函数（不再导出旧 Processor/便捷函数）
 from .paper import EasyArxivPaper
 from .utils import setup_logging
 from .config import get_config, update_config
-from .downloader import download_paper
-# 兼容导出（已在 easyarxiv.latex 暴露同名 API），保留旧路径以免破坏用户代码
-from .translator import translate_text, translate_directory
-from .compiler import compile_pdf
+from .io.downloader import download_paper
+from .latex.translator import translate_text, translate_directory
+from .latex.compiler import compile_pdf
+
+# 兼容导入名称（顶层直接导入模块路径仍可用）
+import easyarxiv.io.downloader as downloader  # noqa: F401
+import easyarxiv.latex.translator as translator  # noqa: F401
+import easyarxiv.latex.compiler as compiler  # noqa: F401
 
 # 导入异常类
 from .exceptions import (
@@ -57,9 +60,6 @@ from .exceptions import (
 
 __all__ = [
     # 核心类和函数
-    'EasyArxivProcessor',
-    'process_arxiv_paper',
-    'process_local_directory',
     'EasyArxivPaper',
     
     # 工具函数

@@ -13,22 +13,18 @@ def test_import_main_package():
 
 
 def test_import_core_classes():
-    """测试核心类导入"""
-    from easyarxiv import EasyArxivProcessor
+    """测试核心类导入（新版仅保留 EasyArxivPaper）"""
+    from easyarxiv import EasyArxivPaper
     
-    # 测试类可以实例化
-    processor = EasyArxivProcessor()
-    assert processor is not None
-    assert hasattr(processor, 'process_arxiv')
-    assert hasattr(processor, 'process_local')
+    paper = EasyArxivPaper("2308.02324")
+    assert paper is not None
 
 
 def test_import_convenience_functions():
-    """测试便捷函数导入"""
-    from easyarxiv import process_arxiv_paper, process_local_directory
-    
-    assert callable(process_arxiv_paper)
-    assert callable(process_local_directory)
+    """旧便捷函数已移除（不再导出）"""
+    import easyarxiv
+    assert not hasattr(easyarxiv, 'process_arxiv_paper')
+    assert not hasattr(easyarxiv, 'process_local_directory')
 
 
 def test_import_module_functions():
@@ -85,7 +81,6 @@ def test_individual_modules_import():
     from easyarxiv import downloader
     from easyarxiv import translator
     from easyarxiv import compiler
-    from easyarxiv import core
     from easyarxiv import exceptions
     
     # 验证关键类存在
@@ -93,7 +88,6 @@ def test_individual_modules_import():
     assert hasattr(downloader, 'ArxivDownloader')
     assert hasattr(translator, 'LatexTranslator')
     assert hasattr(compiler, 'LatexCompiler')
-    assert hasattr(core, 'EasyArxivProcessor')
 
 
 if __name__ == "__main__":

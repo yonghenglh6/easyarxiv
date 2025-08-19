@@ -57,7 +57,7 @@ def fetch_metadata(arxiv_id: str) -> Dict[str, Any]:
 
 def extract_from_source(source_dir: Path) -> Dict[str, Any]:
     """Very lightweight heuristics to extract title/abstract from TeX."""
-    from .utils import find_main_tex_file
+    from easyarxiv.utils import find_main_tex_file
 
     main_tex = find_main_tex_file(source_dir)
     text = main_tex.read_text(encoding="utf-8", errors="ignore")

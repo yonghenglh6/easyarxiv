@@ -6,10 +6,8 @@ import sys
 import argparse
 import logging
 
-from .config import update_config
-from .utils import setup_logging
-from .paper import EasyArxivPaper
-from .exceptions import EasyArxivError
+from easyarxiv.config import update_config
+from easyarxiv.exceptions import EasyArxivError
 
 
 def create_parser() -> argparse.ArgumentParser:
@@ -81,13 +79,17 @@ def main() -> int:
     args = parser.parse_args()
     try:
         setup_config(args)
-        setup_logging()
+        # Import from easyarxiv.cli to allow tests to patch these names
+        from easyarxiv.cli import setup_logging as _setup_logging
+        _setup_logging()
 
         arxiv_id = getattr(args, 'arxiv_id', None)
         if not arxiv_id:
             parser.error('必须提供 arXiv 论文ID')
 
-        paper = EasyArxivPaper(arxiv_id=arxiv_id, cache_dir=args.download_dir)
+        # Import from easyarxiv.cli to allow tests to patch the class
+        from easyarxiv.cli import EasyArxivPaper as _EasyArxivPaper
+        paper = _EasyArxivPaper(arxiv_id=arxiv_id, cache_dir=args.download_dir)
 
         if args.command == 'ensure_assets':
             paper.ensure_assets()
@@ -148,5 +150,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-
-
