@@ -103,13 +103,16 @@ class LatexTranslator:
                 translated_text = self._extract_translation(response)
                 if translated_text:
                     return translated_text
-                logger.warning("agi_utils 返回无法解析为JSON，回退为原文")
+                # 详细记录失败信息
+                logger.error(f"agi_utils 返回无法解析为JSON，原始响应: {response}")
+                raise TranslationError(f"agi_utils 返回无法解析为JSON: {response}")
             except Exception as e:  # noqa: BLE001
-                logger.warning(f"agi_utils 翻译失败: {e}")
+                logger.error(f"agi_utils 翻译失败: {e}")
+                raise TranslationError(f"agi_utils 翻译失败: {e}")
 
-        # 3) 无可用后端：直传
-        logger.debug("未检测到可用翻译后端或解析失败，跳过翻译并返回原文")
-        return tex_content
+        # 3) 无可用后端：抛出错误
+        logger.error("未检测到可用翻译后端")
+        raise TranslationError("未检测到可用翻译后端（OpenAI SDK 或 agi_utils）")
     
     def _build_translation_prompt(self, tex_content: str) -> str:
         """构建翻译提示"""
@@ -227,13 +230,7 @@ class DirectoryTranslator:
                 shutil.copy2(src_path, dst_path)
         except (OSError, Exception) as e:
             logger.error(f"处理文件 {src_path} 失败: {e}")
-            # 如果翻译失败，至少复制原文件
-            if need_translate:
-                try:
-                    shutil.copy2(src_path, dst_path)
-                    logger.info(f"翻译失败，已复制原文件: {src_path.name}")
-                except (OSError, Exception) as copy_error:
-                    logger.error(f"复制原文件也失败: {copy_error}")
+            # 翻译失败直接抛出异常，不复制原文件
             raise
 
 

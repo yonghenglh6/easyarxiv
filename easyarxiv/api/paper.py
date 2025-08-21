@@ -108,7 +108,10 @@ class EasyArxivPaper:
     # ------------------------------------------------------------------
     def get_translated_pdf(self, lang: str = "zh") -> Path:
         """Translate to Chinese and compile. `lang` reserved for future use."""
-        self.ensure_assets()
+        # 只确保源码存在，不下载原始PDF
+        if not self.paths.source_dir.exists():
+            logger.info("Source not found. Downloading source...")
+            self._downloader.download(self.arxiv_id)
         # 在测试中会 patch translate_directory 与 find_main_tex_file
         _pm.translate_directory(self.paths.source_dir, self.paths.translated_dir)
         main_tex = _pm.find_main_tex_file(self.paths.translated_dir)
